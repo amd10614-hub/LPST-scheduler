@@ -51,6 +51,8 @@ body.em .card{cursor:grab}
 .isob.v{color:#17806F;border-color:#17806F;background:#e6f5f1}.isob.x{color:#c0220f;border-color:#c0220f;background:#fdeceb}.isob.q{color:#666;border-color:#999;background:#f3f3f3}
 #drawer{position:absolute;right:0;top:0;bottom:0;width:374px;transform:translateX(360px);transition:transform .2s;z-index:6;display:flex}
 #drawer.open{transform:none}
+#fab{position:fixed;right:18px;bottom:14px;z-index:20;display:flex;gap:8px}#fab button{box-shadow:0 2px 8px #0004;padding:8px 14px;font-weight:700}#fab .aab2{background:#fff;color:#8A3200;border:1px solid #B4410A}
+#drawer .pinbar{position:sticky;top:0;z-index:4;background:#fff8ee}
 #drawer .aab2{bottom:58px!important;background:#fff;color:#8A3200;border:1px solid #B4410A}
 #drawer .aab{position:absolute;right:14px;bottom:14px;z-index:3;box-shadow:0 2px 8px #0004}
 #drawer .inner{width:360px;overflow-y:auto;background:#fff8ee;border:1px dashed var(--line);border-right:none;border-radius:12px 0 0 12px;box-shadow:-4px 0 18px #0003;padding:10px}
@@ -355,7 +357,7 @@ function render(){
     ${showMarks?`<span class="mk">`+MARKS.map(([k,n,c])=>`<button class="tool ${markTool===k?'on':''}" style="background:${c}" onclick="markTool='${k}';render()">${n}</button>`).join('')+`</span>`:''}
     <span class="sp"></span>
     ${zoomCtl()}
-    <div class="eg"><button onclick="api({op:'autosortAll',sec:'${tab}'})" title="每人依主辦催繳日由早到晚、FSR／舊機台排後面重排（鎖定的不動）">依規則自動排序全部</button>
+    <div class="eg">
     <span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="把工程管控表（.xlsx）拖到這裡，或點一下選檔">📥 拖入工程管控表</span>
     <button onclick="addByText()" title="貼上通知文字，自動辨認並新增機台">＋ 新增機台</button>
     <button onclick="openSettings()">設定</button>
@@ -367,9 +369,10 @@ function render(){
   const people=bl.filter(b=>b.name!=='');
   const _sv=saveScroll();
   el('main').innerHTML=(editMode?reqPanel()+`<div id="rsz" style="left:${NPW}px" title="拖曳調整寬度，雙擊恢復預設" onmousedown="rszStart(event)" ondblclick="setNpw(310)"></div>`:'')+`<div id="ladd" style="left:${editMode?NPW:0}px" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)"><div class="edge"></div><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw" style="--base:${editMode?NPW:0}px"><div class="board">`+people.map(colHtml).join('')+'</div></div>'+
-   `<div id="drawer" class="${(drawerOpen||pinned)?'open':''}" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)" ondragenter="this.classList.add('open')">
-     <div class="tab">未分配 ${pool?pool.units.length:0}</div>
-     ${editMode?`<button class="aab aab2" onclick="api({op:'autoAssignWip',sec:'${tab}'})" title="把未分配裡「未完工」的機台也預先排進人員（排在最後面，維持灰色鎖定；完工後會自動變成一般機台）">預排未完工機台</button><button class="pri aab" onclick="api({op:'autoAssign',sec:'${tab}'})" title="把「未分配」的完工機台逐台分給最早做完的人">自動分配未分配機台</button>`:''}<div class="inner"><div class="pinbar"><button class="pinb ${pinned?'on':''}" onclick="togglePin()" title="${pinned?'取消釘住':'釘住'}">📌</button></div>${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div></div>`;
+   `<div id="drawer" class="${drawerOpen?'open':''}" ondragenter="this.classList.add('open')">
+     <div class="tab" onclick="toggleDrawer()" title="點一下展開／收起">未分配 ${pool?pool.units.length:0}</div>
+     <div class="inner"><div class="pinbar"><button class="pinb ${pinned?'on':''}" onclick="togglePin()" title="${pinned?'取消釘住':'釘住'}">📌</button></div>${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div></div>`;
+  if(editMode) el('main').insertAdjacentHTML('beforeend',FAB(tab));
   applyZoom(); restoreScroll(_sv);
   const rp=el('reqp'); if(rp) rp.style.top=el('main').getBoundingClientRect().top+'px';
 }
@@ -382,7 +385,9 @@ function restoreScroll(v){if(!v) return; const bw=el('bw'); if(!bw) return; bw.s
 let simple=localStorage.getItem('vm')==='s';
 function toggleView(){simple=!simple; localStorage.setItem('vm',simple?'s':'f'); render()}
 let pinned=localStorage.getItem('pin')!=='0', Z=parseFloat(localStorage.getItem('z'))||1;
-function togglePin(){pinned=!pinned;localStorage.setItem('pin',pinned?'1':'0');render()}
+const FAB=t=>`<div id="fab"><button onclick="api({op:'autosortAll',sec:'${t}'})" title="每人依主辦催繳日由早到晚、FSR／舊機台排後面重排（鎖定的不動）">依規則自動排序全部</button><button class="aab2" onclick="api({op:'autoAssignWip',sec:'${t}'})" title="把未分配裡「未完工」的機台也預先排進人員（排在最後面，維持灰色鎖定；完工後會自動變成一般機台）">預排未完工機台</button><button class="pri" onclick="api({op:'autoAssign',sec:'${t}'})" title="把「未分配」的完工機台逐台分給最早做完的人">自動分配未分配機台</button></div>`;
+function toggleDrawer(){drawerOpen=!drawerOpen;pinned=drawerOpen;localStorage.setItem('pin',pinned?'1':'0');const d=el('drawer'); if(d) d.classList.toggle('open',drawerOpen)}
+function togglePin(){drawerOpen=false;pinned=false;localStorage.setItem('pin','0');const d=el('drawer'); if(d) d.classList.remove('open'); render()}
 function zoom(d){Z=Math.min(1.6,Math.max(.5,Math.round((Z+d/100)*10)/10));localStorage.setItem('z',Z);render()}
 function applyZoom(){const m=el('main'); if(!m) return; m.style.setProperty('--z',Z); m.style.setProperty('--bh',Math.max(200,(m.clientHeight-17)/Z-34)+'px')}
 window.addEventListener('resize',applyZoom);
@@ -402,7 +407,7 @@ function rszStart(ev){ev.preventDefault(); const r=el('rsz'); r.classList.add('o
   const mv=e=>{NPW=Math.max(200,Math.min(700,e.clientX)); applyNpw()}; const up=()=>{document.removeEventListener('mousemove',mv);document.removeEventListener('mouseup',up);r.classList.remove('on');document.body.style.userSelect='';setNpw(NPW)};
   document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up)}
 applyNpw();
-let drawerOpen=false, editMode=false, markTool=null, showMarks=false;
+let drawerOpen=localStorage.getItem('pin')!=='0', editMode=false, markTool=null, showMarks=false;
 function toggleMarks(){showMarks=!showMarks; if(!showMarks&&markTool&&markTool!=='lock') markTool=null; render()}
 const MARKS=[['none','清除狀態','#FFFFFF'],['self','自主驗證','#DDEBF7'],['gt','總套驗證中','#FCD5B4'],['retreat','退圖','#E4D7F5'],['yellow','主辦催圖','#FFF2CC'],['old','舊機台','#C6EFCE'],['fsr','FSR','#F8BBD0'],['grey','職等考機台','#D9D9D9']];
 document.addEventListener('click',e=>{
