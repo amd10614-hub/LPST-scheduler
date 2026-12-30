@@ -1,0 +1,366 @@
+package main
+
+import (
+	"math"
+	"regexp"
+	"strings"
+	"time"
+)
+
+type Band struct {
+	Min float64 `json:"min"`
+	BG  float64 `json:"bg"`
+	SG  float64 `json:"sg"`
+}
+
+type Config struct {
+	StartDate    string   `json:"startDate"`
+	Holidays     []string `json:"holidays"`
+	Table        []Band   `json:"table"`
+	FSRList      []string `json:"fsrList"`
+	OldList      []string `json:"oldList"`
+	OldColorList []string `json:"oldColorList"`
+	TurnDays     int      `json:"turnDays"`
+	Newbie       []Band2  `json:"newbie"` // 新人派工上限：到職未滿 Months 個月 → 單台上限 Max 點
+}
+
+type Band2 struct {
+	Months int     `json:"months"`
+	Max    float64 `json:"max"`
+}
+
+func (c *Config) newbieTable() []Band2 {
+	if len(c.Newbie) == 0 {
+		return []Band2{{1, 20}, {2, 40}, {3, 50}}
+	}
+	return c.Newbie
+}
+
+// 到職日 joined（YYYY-MM-DD）在 ref 這天的單台點數上限；0＝不限
+func (c *Config) newbieMax(joined string, ref time.Time) (float64, int) {
+	if joined == "" {
+		return 0, 0
+	}
+	j, err := time.Parse("2006-01-02", joined)
+	if err != nil {
+		return 0, 0
+	}
+	months := (ref.Year()-j.Year())*12 + int(ref.Month()) - int(j.Month())
+	if ref.Day() < j.Day() {
+		months--
+	}
+	if months < 0 {
+		months = 0
+	}
+	for _, t := range c.newbieTable() {
+		if months < t.Months {
+			return t.Max, months
+		}
+	}
+	return 0, months
+}
+
+type Row struct {
+	BS   string  `json:"bs"`
+	Pts  float64 `json:"pts"`
+	Note string  `json:"note"`
+	Done string  `json:"done"`
+}
+
+type Unit struct {
+	Key           string `json:"key"`
+	Eq            string `json:"eq"`
+	Micap         string `json:"micap"`
+	Loc           string `json:"loc"`
+	Turn          string `json:"turn"`
+	Due0          string `json:"due0"`
+	Rows          []Row  `json:"rows"`
+	Yellow        bool   `json:"yellow"`
+	Grey          bool   `json:"grey"`
+	Retreat       bool   `json:"retreat"`
+	ISO           string `json:"iso"`
+	ISODue        string `json:"isoDue"`
+	FSROv         string `json:"fsrOv"` // ""＝依名單判定；yes／no＝手動指定
+	MinStart      string `json:"minStart"`
+	FixStart      string `json:"fixStart"`
+	FixEnd        string `json:"fixEnd"`
+	DaysOverride  int    `json:"daysOverride"`
+	Delivered     bool   `json:"delivered"`
+	DeliveredDate string `json:"deliveredDate"`
+	Person        string `json:"person"`
+	Sec           string `json:"sec"`
+	DeliveredTo   string `json:"deliveredTo"`
+	Logs          []Log  `json:"logs"`
+}
+
+type Log struct {
+	At   string `json:"at"`
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+type Block struct {
+	Sec    string   `json:"sec"`
+	Name   string   `json:"name"`
+	Order  []string `json:"order"`
+	Start  string   `json:"start"`
+	Joined string   `json:"joined"` // 新人到職日（空白＝非新人）
+}
+
+type Project struct {
+	Config    Config           `json:"config"`
+	Units     map[string]*Unit `json:"units"`
+	Blocks    []*Block         `json:"blocks"`
+	Seq       int              `json:"seq"`
+	UpdatedAt string           `json:"updatedAt"`
+	Requests  []Request        `json:"requests"`
+	PwdSalt   string           `json:"pwdSalt"`
+	PwdHash   string           `json:"pwdHash"`
+	UpdatedBy string           `json:"updatedBy"`
+}
+
+const dfmt = "2006-01-02"
+
+func defaultConfig() Config {
+	return Config{
+		StartDate: "2026-12-21",
+		Holidays: []string{"2026-12-25", "2027-01-01", "2027-02-04", "2027-02-05", "2027-02-08", "2027-02-09",
+			"2027-02-10", "2027-03-01", "2027-04-02", "2027-04-05"},
+		Table:        []Band{{1, 1, 1}, {5, 1.5, 2}, {10, 2.5, 3}, {16, 3.5, 4}, {26, 4.5, 5}, {51, 7, 7}},
+		FSRList:      []string{},
+		OldList:      []string{},
+		OldColorList: []string{},
+		TurnDays:     14,
+	}
+}
+
+func inList(l []string, s string) bool {
+	s = strings.ToUpper(strings.TrimSpace(s))
+	for _, x := range l {
+		if strings.ToUpper(strings.TrimSpace(x)) == s {
+			return true
+		}
+	}
+	return false
+}
+
+var micapFSR = regexp.MustCompile(`^\d{6}_\d+$`)
+
+func (u *Unit) IsOld(c *Config) bool { return inList(c.OldList, u.Eq) }
+func (u *Unit) IsOldColor(c *Config) bool {
+	return inList(c.OldColorList, u.Eq)
+}
+func (u *Unit) IsFSR(c *Config) bool {
+	switch u.FSROv {
+	case "yes":
+		return true
+	case "no":
+		return false
+	}
+	return inList(c.FSRList, u.Eq) || micapFSR.MatchString(strings.TrimSpace(u.Micap))
+}
+
+func (c *Config) holSet() map[string]bool {
+	m := map[string]bool{}
+	for _, h := range c.Holidays {
+		m[strings.TrimSpace(h)] = true
+	}
+	return m
+}
+
+func isWork(d time.Time, h map[string]bool) bool {
+	if d.Weekday() == time.Saturday || d.Weekday() == time.Sunday {
+		return false
+	}
+	return !h[d.Format(dfmt)]
+}
+
+func nextWork(d time.Time, h map[string]bool) time.Time {
+	for !isWork(d, h) {
+		d = d.AddDate(0, 0, 1)
+	}
+	return d
+}
+
+// addWork: n workdays starting at start (inclusive) -> last day
+func addWork(start time.Time, n int, h map[string]bool) time.Time {
+	d := nextWork(start, h)
+	for i := 1; i < n; i++ {
+		d = nextWork(d.AddDate(0, 0, 1), h)
+	}
+	return d
+}
+
+func (c *Config) band(pts float64, bg bool) float64 {
+	r := 0.0
+	for _, b := range c.Table {
+		if pts >= b.Min {
+			if bg {
+				r = b.BG
+			} else {
+				r = b.SG
+			}
+		}
+	}
+	return r
+}
+
+func (u *Unit) Days(c *Config) int {
+	if u.DaysOverride > 0 {
+		return u.DaysOverride
+	}
+	tot := 0.0
+	for _, r := range u.Rows {
+		tot += c.band(r.Pts, strings.ToUpper(r.BS) != "SG")
+	}
+	d := int(math.Ceil(tot - 1e-9))
+	if d < 1 {
+		d = 1
+	}
+	return d
+}
+
+func (u *Unit) Pts() float64 {
+	t := 0.0
+	for _, r := range u.Rows {
+		t += r.Pts
+	}
+	return t
+}
+
+type Sched struct {
+	Start  string `json:"start"`
+	End    string `json:"end"`
+	Days   int    `json:"days"`
+	Turn14 string `json:"turn14"`
+	Delay  int    `json:"delay"`
+	HasDel bool   `json:"hasDelay"`
+}
+
+func pd(s string) (time.Time, bool) {
+	t, err := time.Parse(dfmt, strings.TrimSpace(s))
+	return t, err == nil
+}
+
+func (u *Unit) turn14(c *Config) (time.Time, bool) {
+	t, ok := pd(u.Turn)
+	if !ok {
+		return t, false
+	}
+	return t.AddDate(0, 0, c.TurnDays), true
+}
+
+func (p *Project) blockStart(b *Block) time.Time {
+	if t, ok := pd(b.Start); ok {
+		return t
+	}
+	t, ok := pd(p.Config.StartDate)
+	if !ok {
+		t = time.Now()
+	}
+	return t
+}
+
+// schedule computes every block's unit periods.
+func (p *Project) schedule() map[string]Sched {
+	out := map[string]Sched{}
+	h := p.Config.holSet()
+	for _, b := range p.Blocks {
+		if b.Name == "" {
+			continue
+		}
+		cur := nextWork(p.blockStart(b), h)
+		for _, k := range b.Order {
+			u := p.Units[k]
+			if u == nil {
+				continue
+			}
+			days := u.Days(&p.Config)
+			var s, e time.Time
+			fs, ok1 := pd(u.FixStart)
+			fe, ok2 := pd(u.FixEnd)
+			if ok1 && ok2 {
+				s, e = fs, fe
+				days = 0
+				for d := fs; !d.After(fe); d = d.AddDate(0, 0, 1) {
+					if isWork(d, h) {
+						days++
+					}
+				}
+			} else {
+				s = cur
+				if m, ok := pd(u.MinStart); ok && m.After(s) {
+					s = m
+				}
+				s = nextWork(s, h)
+				e = addWork(s, days, h)
+			}
+			cur = nextWork(e.AddDate(0, 0, 1), h)
+			sc := Sched{Start: s.Format(dfmt), End: e.Format(dfmt), Days: days}
+			if t, ok := u.turn14(&p.Config); ok {
+				sc.Turn14 = t.Format(dfmt)
+				sc.Delay = int(e.Sub(t).Hours() / 24)
+				sc.HasDel = true
+			}
+			out[k] = sc
+		}
+	}
+	return out
+}
+
+func (p *Project) findBlock(sec, name string) *Block {
+	for _, b := range p.Blocks {
+		if b.Sec == sec && b.Name == name {
+			return b
+		}
+	}
+	return nil
+}
+
+func (p *Project) ensureBlock(sec, name string) *Block {
+	if b := p.findBlock(sec, name); b != nil {
+		return b
+	}
+	b := &Block{Sec: sec, Name: name, Order: []string{}}
+	p.Blocks = append(p.Blocks, b)
+	return b
+}
+
+func (p *Project) removeFromBlocks(key string) {
+	for _, b := range p.Blocks {
+		n := b.Order[:0]
+		for _, k := range b.Order {
+			if k != key {
+				n = append(n, k)
+			}
+		}
+		b.Order = n
+	}
+}
+
+func (p *Project) blockOf(key string) *Block {
+	for _, b := range p.Blocks {
+		for _, k := range b.Order {
+			if k == key {
+				return b
+			}
+		}
+	}
+	return nil
+}
+
+// 一般模式下拖曳產生的「變更請求」，要在編輯模式核准才會生效
+type Request struct {
+	ID     string `json:"id"`
+	Type   string `json:"type"` // transfer 換人｜reorder 改順序
+	Key    string `json:"key"`
+	Eq     string `json:"eq"`
+	From   string `json:"from"` // sec|name
+	To     string `json:"to"`   // sec|name
+	Index  int    `json:"index"`
+	Reason string `json:"reason"`
+	By     string `json:"by"`
+	At     string `json:"at"`
+	Status string `json:"status"` // 待處理｜已核准｜已退回
+	Done   string `json:"done"`
+}

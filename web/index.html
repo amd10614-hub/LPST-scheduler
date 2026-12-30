@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Layout 排程助手</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--ink:#1B2433;--mute:#5B6070;--line:#D9D4C7;--bg:#F6F4EF;--blue:#2F5D9E;--teal:#17806F;--amber:#B4410A}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Microsoft JhengHei","Noto Sans TC",sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+header{background:#1B2433;color:#fff;padding:10px 20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:static;flex:none;z-index:5}
+header h1{font-size:18px;margin:0 16px 0 0}
+button,select,input,textarea{font:inherit}
+button{border:1px solid #bbb;background:#fff;border-radius:6px;padding:5px 10px;cursor:pointer;color:var(--ink)}
+button:hover{background:#eef2fb}
+button.pri{background:var(--amber);color:#fff;border-color:var(--amber)}
+button.pri:hover{background:#963609}
+header button{background:#2b3752;color:#fff;border-color:#44527a}
+header button:hover{background:#3a4a70}
+nav{display:flex;gap:4px;padding:10px 20px 0}
+nav button{border-radius:8px 8px 0 0;border-bottom:none;padding:8px 18px;background:#e8e4da}
+nav button.on{background:#fff;font-weight:700}
+.tools{padding:10px 20px;display:flex;gap:8px;flex-wrap:wrap;background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.tools .sp{flex:1}
+.board{zoom:var(--z,1);display:flex;gap:14px;padding:16px 20px;align-items:flex-start;width:max-content;min-width:100%}
+.col{max-height:var(--bh,2000px);overflow-y:auto;min-height:120px;background:#fff;border:1px solid var(--line);border-radius:12px;min-width:330px;width:330px;flex:0 0 auto;padding:12px}
+.col.pool{background:#fff8ee;border-style:dashed}
+.col h3{margin:0;font-size:17px}
+.col .sub{color:var(--mute);font-size:12px;margin:2px 0 6px;line-height:1.5}
+.col .hd{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.col .hd input[type=date]{font-size:12px;padding:2px}
+.card{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px;background:#fff;position:relative}
+body.em .card{cursor:grab}
+.card.drag{opacity:.4}
+.col.over{outline:3px dashed var(--blue);outline-offset:-3px}
+.card.before{box-shadow:0 -3px 0 var(--blue)}
+.due{position:absolute;top:6px;right:10px;text-align:right;line-height:1}
+.due b{font-size:24px;font-weight:800}
+.due small{display:block;font-size:11px;color:var(--mute);margin-top:2px}
+.badge{position:absolute;top:-8px;right:-8px;min-width:22px;height:22px;border-radius:11px;background:#C1666B;color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;border:2px solid #fff;padding:0 4px}
+.card .t{padding-right:76px}
+.card{overflow:visible}
+.pages{overflow:hidden;border-radius:8px;position:relative}
+.track{display:flex;width:200%;transition:transform .25s}
+.card.p2 .track{transform:translateX(-50%)}
+.pg{width:50%;flex:0 0 50%;min-height:96px;padding-right:2px;position:relative}
+.nav{position:absolute;right:2px;top:50%;transform:translateY(-50%);border:none;background:none;width:24px;height:36px;padding:0;display:flex;align-items:center;justify-content:center;z-index:2}.nav:hover{background:#0000000d}
+.nav.l{right:auto;left:0}.pg+.pg{padding-left:30px}.pg:first-child{padding-right:30px}
+.isob{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:1px 9px;font-weight:700;cursor:pointer;border:1px solid}
+.isob.v{color:#17806F;border-color:#17806F;background:#e6f5f1}.isob.x{color:#c0220f;border-color:#c0220f;background:#fdeceb}.isob.q{color:#666;border-color:#999;background:#f3f3f3}
+#drawer{position:absolute;right:0;top:0;bottom:0;width:374px;transform:translateX(360px);transition:transform .2s;z-index:6;display:flex}
+#drawer.open{transform:none}
+#drawer .inner{width:360px;overflow-y:auto;background:#fff8ee;border:1px dashed var(--line);border-right:none;border-radius:12px 0 0 12px;box-shadow:-4px 0 18px #0003;padding:10px}
+#drawer .tab{width:14px;background:#B4410A;color:#fff;border-radius:8px 0 0 8px;writing-mode:vertical-rl;font-size:12px;display:flex;align-items:center;justify-content:center;height:130px;margin-top:20px;cursor:pointer}
+#drawer .inner .col{width:auto;min-width:0;border:none;background:none;padding:0;max-height:none;overflow:visible}
+.pinbar{display:flex;justify-content:flex-end;margin-bottom:6px}
+.logli{padding:8px 0;border-bottom:1px solid var(--line);line-height:1.6}.logli small{color:var(--mute);display:block}
+.card .t{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.card .eq{font-weight:700;font-size:15px}
+.chip{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid #bbb;background:#fff}
+.chip.y{background:#FFF2CC;border-color:#e3c56a}.chip.f{background:#F8BBD0;border-color:#e08aa6}.chip.o{background:#C6EFCE;border-color:#7fc58b}
+.chip.r{background:#E4D7F5;border-color:#b79fe0}.chip.g{background:#D9D9D9;border-color:#999}.chip.w{background:#fde2d4;border-color:#e8a07c;color:#8a3200}
+.card .l{font-size:13px;color:#333;margin-top:3px}
+.card .l.m{color:var(--mute);font-size:12px}
+.late{color:#c0220f;font-weight:700}.ok{color:#17806F}
+.card .bt{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.card .bt button{padding:2px 8px;font-size:12px}
+.card .bt select{font-size:12px;max-width:110px}
+.card.cy{background:#FFF2CC}.card.cf{background:#FDE7EE}.card.co{background:#E6F7E9}.card.cr{background:#EFE6FA}.card.cg{background:#E3E3E3}
+.page{padding:16px 20px}
+table.t{border-collapse:collapse;background:#fff}
+table.t th,table.t td{border:1px solid var(--line);padding:4px 10px;text-align:left}
+table.t th{background:#E4DFDA}
+dialog{border:none;border-radius:14px;padding:20px 24px;box-shadow:0 10px 40px #0005;max-width:640px;width:92vw}
+dialog::backdrop{background:#0006}
+dialog h2{margin:0 0 12px;font-size:18px}
+.grid{display:grid;grid-template-columns:130px 1fr;gap:8px 10px;align-items:center}
+.grid label{color:var(--mute)}
+.grid input[type=text],.grid input[type=date],.grid input[type=number],.grid select,.grid textarea{width:100%;padding:5px 7px;border:1px solid #bbb;border-radius:6px}
+.row2{display:flex;gap:8px}
+.foot{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1B2433;color:#fff;padding:10px 18px;border-radius:8px;display:none;z-index:50}
+.rules li{margin:5px 0;line-height:1.6}
+.hint{color:var(--mute);font-size:12px}
+
+.pg{min-height:0!important;padding:0!important;display:flex;flex-direction:column;gap:6px}
+.pg+.pg{padding-left:0!important}
+.card .t{padding-right:0}
+.card{padding:12px 14px}
+.pages{align-self:stretch}
+.track{align-items:stretch}
+.r1{padding-right:84px;min-height:28px}
+.r1 .eq{font-size:18px;font-weight:800;letter-spacing:.2px}
+.pts{font-size:15px;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
+.pts .tot{color:var(--mute);font-size:12px;margin-left:auto}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.ft{margin-top:auto;padding-top:8px;border-top:1px solid #0000001a;display:flex;align-items:center;gap:10px;flex-wrap:nowrap}
+.ft .sp{flex:1}
+.ft .dl{font-size:12px;color:var(--mute);line-height:1.3}
+.ft .nav{position:static;transform:none;width:26px;height:30px;flex:0 0 auto}
+.kv{display:flex;gap:10px;font-size:13px;line-height:1.5}
+.kv span{color:var(--mute);width:56px;flex:0 0 56px}
+.kv b{font-weight:600;flex:1;word-break:break-all}
+.due{top:10px;right:14px}
+.track{align-items:flex-start!important}
+.card:not(.p2) .pg:nth-child(2),.card.p2 .pg:first-child{height:0;overflow:hidden}
+.ft{margin-top:4px!important}
+.pg{gap:7px!important}
+.tool{font-weight:700}.tool.on{outline:3px solid #B4410A}
+
+body.em{background:#DCE6F2}
+body.em .tools{background:#C9D9EC;border-color:#9FB6D3}
+body.em nav button:not(.on){background:#B8CBE3}
+body.em .col{background:#F7FAFE}
+body.em .col.pool,body.em #drawer .inner{background:#EEF3FA}
+button:disabled{opacity:.4;cursor:default}
+#reqp{position:fixed;left:0;top:150px;bottom:0;width:310px;overflow-y:auto;background:#EEF3FA;border-right:2px solid #9FB6D3;padding:10px 12px;z-index:7}
+#reqp h3{margin:0 0 8px;font-size:16px}
+.rq{background:#fff;border:1px solid #9FB6D3;border-radius:10px;padding:8px 10px;margin-bottom:8px}
+.rqd{font-size:13px;line-height:1.5;margin-top:2px;word-break:break-all}
+body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
+nav,.tools{flex:none}
+#main{flex:1;min-height:0;position:relative;overflow:hidden}
+#bw{height:100%;overflow-x:auto;overflow-y:hidden}
+.page{height:100%;overflow:auto}
+.isob{white-space:nowrap;flex:0 0 auto}
+.ft .dl{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.zoom{display:inline-flex;align-items:center;gap:4px;margin-right:10px}
+.zoom button{padding:1px 9px;font-size:16px;line-height:1.2}
+.zoom span{min-width:44px;text-align:center;color:var(--ink);font-size:13px}
+.isob{font-size:12px!important;padding:1px 7px!important}
+.ft{gap:8px!important}
+.ft .dl{font-size:11.5px!important}
+header h1{margin-right:8px}
+.pinb{padding:2px 8px;font-size:16px;line-height:1.2;filter:grayscale(1);opacity:.55}
+.pinb.on{filter:none;opacity:1;background:#ffe3d0;border-color:#B4410A}
+</style>
+</head>
+<body>
+<header>
+<h1>Layout 排程助手</h1>
+<button onclick="el('file').click()">匯入 Excel／專案檔</button>
+<input type="file" id="file" accept=".xlsx,.json" style="display:none" onchange="doImport(this)">
+<button onclick="location.href='/api/export.xlsx'">匯出 Excel</button>
+<button onclick="location.href='/api/project.json'">匯出專案檔</button>
+<button onclick="openSettings()">設定</button>
+<button onclick="doReset()">清空專案</button>
+<span style="flex:1"></span>
+<span class="hint" id="sync" style="color:#aab"></span>
+<button onclick="dataDlg()">資料位置</button>
+<button onclick="pwdDlg()">編輯密碼</button>
+<button onclick="quit()">結束程式</button>
+</header>
+<nav id="nav"></nav>
+<div class="tools" id="tools"></div>
+<div id="main"></div>
+<div id="toast"></div>
+
+<dialog id="dlg"></dialog>
+
+<script>
+const el=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S=null, tab='A12';
+const SECN={A12:'A1A2',A3:'A3／A3M2'};
+const WD=['日','一','二','三','四','五','六'];
+const md=d=>d?d.slice(5).replace('-','/'):'';
+const wd=d=>d?'週'+WD[new Date(d+'T00:00:00').getDay()]:'';
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+
+function toast(m){const t=el('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',3500)}
+let TOKEN='';
+async function askPwd(){
+  return new Promise(res=>{
+    const d=el('dlg');
+    d.innerHTML=`<h2>請輸入編輯密碼</h2><div class="grid" style="grid-template-columns:70px 1fr"><label>密碼</label><input type="password" id="pw" autofocus></div>
+     <div class="foot"><button id="pw_c">取消</button><button class="pri" id="pw_ok">確認</button></div>`;
+    d.showModal(); setTimeout(()=>el('pw').focus(),50);
+    const go=async()=>{const r=await fetch('/api/auth',{method:'POST',body:JSON.stringify({pwd:el('pw').value})});const j=await r.json();
+      if(j.token){TOKEN=j.token;d.close();res(true)}else{toast(j.error||'密碼錯誤');el('pw').select()}};
+    el('pw_ok').onclick=go; el('pw').onkeydown=e=>{if(e.key==='Enter')go()};
+    el('pw_c').onclick=()=>{d.close();res(false)};
+    d.oncancel=()=>res(false);
+  });
+}
+async function api(o){
+  const r=await fetch('/api/op',{method:'POST',headers:{'X-Token':TOKEN},body:JSON.stringify(o)});
+  const j=await r.json();
+  if(j.state) S=j.state;
+  if(j.error==='NEEDPWD'){ render(); if(await askPwd()) return api(o); return }
+  if(j.error){
+    if(j.error.startsWith('LIMIT:')){ render(); if(confirm(j.error.slice(6)+'\n\n超過新人派工上限，仍要派給他嗎？')) return api({...o,force:true}); return }
+    toast(j.error);
+  }
+  render();
+}
+async function toggleEdit(){
+  if(!editMode && S.locked){
+    // 已有有效 token 就不再問
+    const t=await fetch('/api/op',{method:'POST',headers:{'X-Token':TOKEN},body:JSON.stringify({op:'noop'})}).then(x=>x.json());
+    if(t.error==='NEEDPWD' && !(await askPwd())) return;
+  }
+  editMode=!editMode; render();
+}
+function pwdDlg(){
+  const d=el('dlg');
+  d.innerHTML=`<h2>編輯密碼</h2><p class="hint">${S.custom?'目前使用自訂密碼。':'目前是預設密碼 1234，建議改掉。'}密碼存在共用資料檔，所有人共用同一組。</p>
+   <div class="grid" style="grid-template-columns:100px 1fr"><label>目前密碼</label><input type="password" id="pw_o">
+   <label>新密碼</label><input type="password" id="pw_n" placeholder="留空＝改回預設 1234"></div>
+   <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="pw_s">儲存</button></div>`;
+  d.showModal();
+  el('pw_s').onclick=async()=>{const r=await fetch('/api/setpwd',{method:'POST',body:JSON.stringify({old:el('pw_o')?el('pw_o').value:'',new:el('pw_n').value})});const j=await r.json();
+    if(j.error){toast(j.error);return} TOKEN=j.token;S=j.state;d.close();render();toast(S.custom?'密碼已更新':'已改回預設密碼 1234')};
+}
+async function load(){const r=await fetch('/api/state');S=await r.json();render()}
+async function doImport(inp){
+  const f=inp.files[0]; if(!f) return;
+  const fd=new FormData(); fd.append('file',f);
+  const r=await fetch('/api/import',{method:'POST',headers:{'X-Token':TOKEN},body:fd}); const j=await r.json();
+  inp.value='';
+  if(j.error==='NEEDPWD'){ if(await askPwd()){ toast('已驗證，請重新選擇檔案匯入') } return }
+  if(j.error){toast(j.error);return}
+  S=j.state; render(); toast('已匯入：'+f.name);
+}
+function doReset(){ if(confirm('要清空成空白專案嗎？目前的所有資料會被覆蓋（建議先「匯出專案檔」備份）。')) api({op:'reset'}) }
+async function quit(){ if(confirm('結束排程助手？')){ await fetch('/api/quit'); document.body.innerHTML='<p style="padding:40px;font-size:18px">已結束，可以關閉這個分頁。</p>' } }
+setInterval(()=>fetch('/api/ping').catch(()=>{}),10000); fetch('/api/ping');
+
+function syncInfo(){const e=el('sync'); if(e&&S) e.textContent=(S.updatedAt?'最後更新 '+(S.updatedBy||'')+' '+S.updatedAt.slice(5,16):''); if(e&&S) e.title='資料位置：'+S.dataPath+'\n程式版本：'+S.version}
+setInterval(async()=>{
+  if(!S||dragKey||el('dlg').open) return;
+  try{const r=await fetch('/api/state');const j=await r.json();
+    if(j.updatedAt!==S.updatedAt){S=j;render();toast('已同步：'+(j.updatedBy||'')+' 更新了資料')}else{S.dataPath=j.dataPath}}catch(e){}
+},5000);
+function dataDlg(){
+  const d=el('dlg');
+  d.innerHTML=`<h2>資料位置（共用）</h2><p class="hint">目前：<br><b style="word-break:break-all">${esc(S.dataPath)}</b></p>
+   <p>要讓大家看到同一份最新資料，請把這裡改成公共槽的資料夾，例如：<br><code>Z:\\排程</code> 或 <code>\\\\伺服器\\公共槽\\排程</code></p>
+   <div class="grid" style="grid-template-columns:70px 1fr"><label>資料夾</label><input type="text" id="dp" placeholder="留空＝放在 exe 旁"></div>
+   <p class="hint">若該資料夾已經有「排程專案.json」，會直接使用那份（不會覆蓋）；沒有的話，會把目前的資料放過去。每位同事都要在自己的電腦設定一次。</p>
+   <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="dp_ok">套用</button></div>`;
+  d.showModal();
+  el('dp_ok').onclick=async()=>{const path=el('dp').value; d.close(); const r=await fetch('/api/datapath',{method:'POST',body:JSON.stringify({path})}); const j=await r.json(); if(j.error){toast(j.error);return} S=j.state; render(); toast('資料位置已更新')};
+}
+function render(){
+  if(!S) return;
+  syncInfo();
+  document.body.classList.toggle('em',editMode);
+  el('nav').innerHTML=[['A12','A1A2'],['A3','A3／A3M2'],['done','已完成（'+S.delivered.length+'）'],['rules','規則說明']]
+    .map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('');
+  if(tab==='done') return renderDone();
+  if(tab==='rules') return renderRules();
+  const bl=S.blocks.filter(b=>b.sec===tab);
+  const pool=bl.find(b=>b.name==='');
+  el('tools').innerHTML=(editMode?`<button class="pri" onclick="toggleEdit()">完成</button>
+    <button onclick="api({op:'undo'})" ${S.undo?'':'disabled'} title="恢復上一個動作">↶ 恢復上一動</button>
+    <button class="tool ${markTool==='yellow'?'on':''}" style="background:#FFF2CC" onclick="markTool='yellow';render()">主辦催圖</button>
+    <button class="tool ${markTool==='fsr'?'on':''}" style="background:#F8BBD0" onclick="markTool='fsr';render()">FSR</button>
+    <span class="sp"></span>
+    ${zoomCtl()}
+    <span class="hint">選一個狀態，再點字卡套用；右鍵＝恢復無狀態；拖曳字卡＝換人／改順序</span>`:`<button onclick="toggleEdit()">編輯</button>
+    <button onclick="api({op:'autosortAll',sec:'${tab}'})" title="每人依主辦催繳日由早到晚、FSR／舊機台排後面重排">依規則自動排序全部</button>
+    <button onclick="api({op:'autoAssign',sec:'${tab}'})" title="把「未分配」的機台逐台分給最早做完的人">自動分配未分配機台</button>
+    <button class="pri" onclick="editUnit(null,'${tab}|')">＋ 新增機台</button>
+    <button onclick="addPerson()">＋ 新增人員</button>
+    <span class="sp"></span>
+    ${zoomCtl()}
+    <span class="hint">共 ${bl.reduce((a,b)=>a+b.units.length,0)} 台（未交付）｜今天 ${today()}</span>`);
+  const people=bl.filter(b=>b.name!=='');
+  el('main').innerHTML=(editMode?reqPanel():'')+`<div id="bw" style="padding-left:${editMode?310:0}px;padding-right:${pinned?374:0}px"><div class="board">`+people.map(colHtml).join('')+'</div></div>'+
+   `<div id="drawer" class="${(drawerOpen||pinned)?'open':''}" onmouseenter="drawerOpen=true;this.classList.add('open')" onmouseleave="drawerOpen=false;if(!pinned)this.classList.remove('open')" ondragenter="this.classList.add('open')">
+     <div class="tab">未分配 ${pool?pool.units.length:0}</div>
+     <div class="inner"><div class="pinbar"><button class="pinb ${pinned?'on':''}" onclick="togglePin()" title="${pinned?'取消釘住':'釘住'}">📌</button></div>${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div></div>`;
+  applyZoom();
+}
+const zoomCtl=()=>`<span class="zoom"><button onclick="zoom(-10)" title="縮小">－</button><span>${Math.round(Z*100)}%</span><button onclick="zoom(10)" title="放大">＋</button></span>`;
+let pinned=localStorage.getItem('pin')==='1', Z=parseFloat(localStorage.getItem('z'))||1;
+function togglePin(){pinned=!pinned;localStorage.setItem('pin',pinned?'1':'0');render()}
+function zoom(d){Z=Math.min(1.6,Math.max(.5,Math.round((Z+d/100)*10)/10));localStorage.setItem('z',Z);render()}
+function applyZoom(){const m=el('main'); if(!m) return; m.style.setProperty('--z',Z); m.style.setProperty('--bh',Math.max(200,(m.clientHeight-17)/Z-34)+'px')}
+window.addEventListener('resize',applyZoom);
+let drawerOpen=false, editMode=false, markTool='yellow';
+document.addEventListener('click',e=>{
+  if(!editMode) return; const c=e.target.closest('.card'); if(!c||e.target.closest('button,.badge,.isob,a')) return;
+  api({op:'setMark',key:c.dataset.key,joined:markTool});
+});
+document.addEventListener('contextmenu',e=>{
+  if(!editMode) return; const c=e.target.closest('.card'); if(!c) return;
+  e.preventDefault(); api({op:'setMark',key:c.dataset.key,joined:'none'});
+});
+const pgState={};
+
+function colHtml(b){
+  const isPool=b.name==='';
+  const names=S.blocks.filter(x=>x.sec===b.sec).map(x=>x.name);
+  const opts=(cur)=>S.blocks.filter(x=>x.sec===b.sec&&x!==b).map(x=>`<option value="${esc(b.sec+'|'+x.name)}">${x.name===''?'未分配':esc(x.name)}</option>`).join('');
+  const cards=b.units.map((u,i)=>cardHtml(u,i,b,opts)).join('');
+  return `<div class="col ${isPool?'pool':''}" data-id="${esc(b.sec+'|'+b.name)}">
+    <div class="hd"><h3>${isPool?'未分配':esc(b.name)}</h3>
+    ${isPool?'':`<span class="hint">起始</span><input type="date" value="${esc(b.start||'')}" onchange="api({op:'setStart',sec:'${b.sec}',name:'${esc(b.name)}',start:this.value})" title="空白＝用設定裡的排程起始日">
+    <button onclick="api({op:'autosort',sec:'${b.sec}',name:'${esc(b.name)}'})">自動排序</button>
+    ${b.units.length?'':`<button onclick="api({op:'delPerson',sec:'${b.sec}',name:'${esc(b.name)}'})">刪除</button>`}`}
+    </div>
+    ${isPool?'':`<div class="sub">${b.joined?`<span class="chip w">新人</span> 到職 ${esc(b.joined)}`:'<span class="hint">非新人</span>'}
+      <a href="#" onclick="setJoined('${b.sec}','${esc(b.name)}','${esc(b.joined||'')}');return false">${b.joined?'修改':'設為新人'}</a>
+      ${b.limit?`<br><b style="color:#B4410A">第 ${b.month+1} 個月｜單台上限 ${b.limit} 點</b>`:(b.joined?'<br><span class="ok">已滿期，無上限</span>':'')}</div>`}
+    <div class="sub">${b.n} 筆｜共 ${fmt(b.gen+b.fsr)} 點（一般 ${fmt(b.gen)}＋FSR ${fmt(b.fsr)}）｜舊機台 ${fmt(b.old)} 點不計${b.finish?`<br>最晚完成：<b>${md(b.finish)}</b>`:''}</div>
+    ${cards||'<div class="hint" style="padding:10px">（沒有機台）</div>'}
+  </div>`;
+}
+const fmt=x=>Math.round(x*10)/10;
+
+function cardHtml(u,i,b,opts){
+  const cls=u.grey?'cg':u.retreat?'cr':u.yellow?'cy':u.fsr?'cf':(u.old||u.oldColor)?'co':'';
+  const chips=[u.yellow?'<span class="chip y">主辦催圖</span>':'',u.fsr?'<span class="chip f">FSR</span>':'',u.old?'<span class="chip o">舊機台（不計點）</span>':u.oldColor?'<span class="chip o">舊機台</span>':'',
+    u.retreat?'<span class="chip r">退圖</span>':'',u.grey?'<span class="chip g">灰底</span>':'',].join('');
+  const rows=u.rows.map(r=>`${r.bs} ${fmt(r.pts)} 點`).join('　');
+  const late=u.end&&u.end<today();
+  const pins=[u.fixStart?`固定 ${md(u.fixStart)}~${md(u.fixEnd)}`:'',u.minStart?`最早 ${md(u.minStart)} 開始`:'',u.daysOverride?`工作天 ${u.daysOverride}（手動）`:''].filter(Boolean).join('｜');
+  const delay=u.hasDelay?`主辦催繳 ${md(u.turn14)}，${u.delay>0?`<span class="late">晚 ${u.delay} 天</span>`:`<span class="ok">提早 ${-u.delay} 天</span>`}`:'<span class="hint">無 Turn Over 日期</span>';
+  const note=[...new Set(u.rows.map(r=>r.note).filter(Boolean))].join('；');
+  const lg=u.logs||[];
+  const isoB=u.iso==='有'?`<span class="isob v" onclick="isoDlg('${esc(u.key)}')" title="有ISO圖（點擊修改）">ISO ✓</span>`
+    :u.iso==='無'?`<span class="isob x" onclick="isoDlg('${esc(u.key)}')" title="點擊修改">ISO ✗${u.isoDue?' '+md(u.isoDue)+' 交':' 未定'}</span>`
+    :`<span class="isob q" onclick="isoDlg('${esc(u.key)}')">ISO ?</span>`;
+  const p2=pgState[u.key]?' p2':'';
+  return `<div class="card ${cls}${p2}" draggable="true" data-key="${esc(u.key)}" ondragstart="dStart(event)" ondragend="dEnd(event)">
+    ${lg.length?`<div class="badge" onclick="showLogs('${esc(u.key)}')" title="點擊查看備註">✎${lg.length>1?lg.length:''}</div>`:''}
+    <div class="due"><b class="${late?'late':''}">${md(u.end)}</b><small>${wd(u.end)}</small></div>
+    <div class="pages"><div class="track">
+     <div class="pg">
+      <div class="r1"><span class="eq">${esc(u.eq)}</span></div>
+      <div class="pts">${rows}<span class="tot">共 ${fmt(u.totalPts)} 點</span></div>
+      ${chips?`<div class="chips">${chips}</div>`:''}
+      <div class="ft">${isoB}<span class="dl">${delay}</span><span class="sp"></span><button class="nav" onclick="pgTo('${esc(u.key)}',1)" title="看更多">${RIGHT}</button></div>
+     </div>
+     <div class="pg">
+      <div class="r1"><span class="eq">${esc(u.eq)}</span></div>
+      <div class="kv"><span>繪製期間</span><b>${md(u.start)} ~ ${md(u.end)}（${u.days} 天）</b></div>
+      ${u.micap?`<div class="kv"><span>Micap</span><b>${esc(u.micap)}</b></div>`:''}
+      ${u.loc?`<div class="kv"><span>位置</span><b>${esc(u.loc)}</b></div>`:''}
+      ${pins?`<div class="kv"><span>指定</span><b>${esc(pins)}</b></div>`:''}
+      ${note?`<div class="kv"><span>備註</span><b>${esc(note)}</b></div>`:''}
+      <div class="ft"><button class="nav" onclick="pgTo('${esc(u.key)}',0)" title="回第一頁">${LEFT}</button>
+       <button onclick="editUnit('${esc(u.key)}')">編輯</button>
+       ${b.name===''?'':`<button onclick="deliver('${esc(u.key)}')" title="已交付：移出排程，其他機台日期不提前">已交付</button>`}</div>
+     </div>
+    </div></div></div>`;
+}
+const RIGHT='<svg width="14" height="22" viewBox="0 0 14 22"><polyline points="3,2 11,11 3,20" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="square"/></svg>';
+const LEFT='<svg width="14" height="22" viewBox="0 0 14 22"><polyline points="11,2 3,11 11,20" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="square"/></svg>';
+function pgTo(k,v){pgState[k]=v; const c=document.querySelector(`.card[data-key="${CSS.escape(k)}"]`); if(c) c.classList.toggle('p2',!!v)}
+function isoDlg(key){
+  const [u]=findUnit(key); const d=el('dlg');
+  d.innerHTML=`<h2>${esc(u.eq)} ISO 圖</h2><div class="grid" style="grid-template-columns:100px 1fr">
+   <label>狀態</label><div><label><input type="radio" name="io" value="有" ${u.iso==='有'?'checked':''}> ✓ 有</label>　<label><input type="radio" name="io" value="無" ${u.iso==='無'?'checked':''}> ✗ 無</label>　<label><input type="radio" name="io" value="" ${!u.iso?'checked':''}> 待確認</label></div>
+   <label>ISO 預計交付日</label><input type="date" id="io_d" value="${esc(u.isoDue||'')}"></div>
+   <div class="hint" style="margin-top:8px">選「無」時填 ISO 預計哪天交。</div>
+   <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="io_ok">儲存</button></div>`;
+  d.showModal(); el('io_ok').onclick=()=>{d.close();api({op:'setIso',key,joined:document.querySelector('input[name=io]:checked').value,date:el('io_d').value})};
+}
+
+// ---- 拖曳 ----
+let dragKey=null;
+function dStart(e){dragKey=e.currentTarget.dataset.key;e.dataTransfer.setData('text/plain',dragKey);e.dataTransfer.effectAllowed='move';setTimeout(()=>e.target.classList&&e.target.classList.add('drag'),0)}
+function dEnd(e){dragKey=null;document.querySelectorAll('.drag,.over,.before').forEach(x=>x.classList.remove('drag','over','before'))}
+function colOf(t){return t.closest('.col')}
+document.addEventListener('dragover',e=>{
+  if(!dragKey) return; const c=colOf(e.target); if(!c) return; e.preventDefault();
+  document.querySelectorAll('.over,.before').forEach(x=>x.classList.remove('over','before'));
+  c.classList.add('over');
+  const cd=e.target.closest('.card'); if(cd&&cd.dataset.key!==dragKey) cd.classList.add('before');
+});
+document.addEventListener('drop',e=>{
+  if(!dragKey) return; const c=colOf(e.target); if(!c) return; e.preventDefault();
+  const key=dragKey, to=c.dataset.id, cd=e.target.closest('.card');
+  const [u,b]=findUnit(key); dEnd();
+  if(!u) return;
+  const cur=b.sec+'|'+b.name;
+  if(to!==cur){ if(editMode) api({op:'moveTo',key,to,index:-1}); else reqDlg('transfer',u,b,to,-1); return; }
+  const keys=b.units.map(x=>x.key);
+  const from=keys.indexOf(key);
+  let idx=keys.length-1;
+  if(cd&&cd.dataset.key!==key){ const t=keys.indexOf(cd.dataset.key); idx=t>from?t-1:t; }
+  if(idx===from) return;
+  if(editMode) askReason(u,from,idx); else reqDlg('reorder',u,b,cur,idx,from);
+});
+const blkName=id=>{const b=S.blocks.find(x=>x.sec+'|'+x.name===id);return b?(b.name||'未分配'):id};
+function reqDlg(type,u,b,to,idx,from){
+  const d=el('dlg'); const who=localStorage.getItem('who')||'';
+  const desc=type==='transfer'?`換人：${esc(blkName(b.sec+'|'+b.name))} → <b>${esc(blkName(to))}</b>`:`改順序：第 ${from+1} 位 → 第 ${idx+1} 位`;
+  d.innerHTML=`<h2>送出變更請求：${esc(u.eq)}</h2><p>${desc}</p>
+   <div class="grid" style="grid-template-columns:90px 1fr"><label>你的名字</label><input type="text" id="rq_by" value="${esc(who)}">
+   <label>原因${type==='reorder'?'（必填）':''}</label><textarea id="rq_r" rows="3" placeholder="${type==='reorder'?'例如：業主指定先交':'選填'}"></textarea></div>
+   <div class="hint" style="margin-top:8px">一般模式不會直接更動，需由編輯者核准後才會生效。</div>
+   <div class="foot"><button id="rq_c">取消</button><button class="pri" id="rq_ok">送出請求</button></div>`;
+  d.showModal(); (who?el('rq_r'):el('rq_by')).focus();
+  el('rq_c').onclick=()=>d.close();
+  el('rq_ok').onclick=async()=>{const by=el('rq_by').value.trim(), reason=el('rq_r').value.trim();
+    if(!by){toast('請填寫你的名字');return} if(type==='reorder'&&!reason){toast('請填寫更改順序的原因');return}
+    localStorage.setItem('who',by); d.close();
+    await api({op:'request',type,key:u.key,to,index:idx,reason,by}); toast('已送出請求，等待編輯者核准')};
+}
+function reqPanel(){
+  const rs=(S.requests||[]).filter(r=>r.status==='待處理');
+  return `<div id="reqp"><h3>變更請求 <span class="chip w">${rs.length}</span></h3>`+
+   (rs.length?rs.map(r=>`<div class="rq"><div><b>${esc(r.eq)}</b></div>
+     <div class="rqd">${r.type==='transfer'?`換人：${esc(blkName(r.from))} → <b>${esc(blkName(r.to))}</b>`:`改順序：${esc(blkName(r.from))} 第 ${(()=>{const b=S.blocks.find(x=>x.sec+'|'+x.name===r.from);const i=b?b.units.findIndex(x=>x.key===r.key):-1;return i<0?'?':i+1})()} 位 → 第 ${r.index+1} 位`}</div>
+     <div class="rqd">請求者：<b>${esc(r.by)}</b>｜${esc(r.at.slice(5))}</div>
+     <div class="rqd">原因：${r.reason?esc(r.reason):'<span class="hint">（未填）</span>'}</div>
+     <div class="bt"><button class="pri" onclick="api({op:'approveReq',id:'${r.id}'})">核准</button><button onclick="api({op:'rejectReq',id:'${r.id}'})">退回</button></div></div>`).join(''):'<div class="hint" style="padding:8px">目前沒有待處理的請求</div>')+`</div>`;
+}
+function askReason(u,from,to){
+  const d=el('dlg');
+  d.innerHTML=`<h2>更改順序：${esc(u.eq)}</h2><p>第 ${from+1} 位 → 第 ${to+1} 位</p>
+   <div class="grid" style="grid-template-columns:90px 1fr"><label>原因（必填）</label><textarea id="rs" rows="3" placeholder="例如：業主指定先交"></textarea></div>
+   <div class="foot"><button id="rs_c">取消</button><button class="pri" id="rs_ok">確認</button></div>`;
+  d.showModal(); el('rs').focus();
+  el('rs_c').onclick=()=>d.close();
+  el('rs_ok').onclick=()=>{const r=el('rs').value.trim(); if(!r){toast('請填寫更改順序的原因');return} d.close(); api({op:'reorder',key:u.key,index:to,reason:r})};
+}
+function showLogs(key){
+  const [u]=findUnit(key); const d=el('dlg');
+  d.innerHTML=`<h2>${esc(u.eq)} 備註紀錄</h2>`+(u.logs||[]).map(l=>`<div class="logli">${esc(l.text)}<small>${esc(l.at)}</small></div>`).join('')+`<div class="foot"><button class="pri" onclick="el('dlg').close()">關閉</button></div>`;
+  d.showModal();
+}
+
+function renderDone(){
+  el('tools').innerHTML='<span class="hint">已交付的機台（不在排程內）。按「退回排程」可放回該人員最後。</span>';
+  el('main').innerHTML='<div class="page"><table class="t"><tr><th>機台EQ</th><th>BG/SG</th><th>點數</th><th>繪圖者</th><th>區域</th><th>位置</th><th>交付日</th><th>繳交總套</th><th>備註</th><th></th></tr>'+
+   S.delivered.map(u=>u.rows.map((r,i)=>`<tr><td>${esc(u.eq)}</td><td>${r.bs}</td><td>${fmt(r.pts)}</td><td>${esc(u.person)}</td><td>${SECN[u.sec]||''}</td><td>${esc(u.loc)}</td><td>${esc(u.deliveredDate)}</td><td>${esc(u.deliveredTo||"")}</td><td>${esc([r.note,...(i===0?(u.logs||[]).map(l=>l.text):[])].filter(Boolean).join("；"))}</td>
+     <td>${i===0?`<button onclick="api({op:'undeliver',key:'${esc(u.key)}'})">退回排程</button>`:''}</td></tr>`).join('')).join('')+'</table></div>';
+}
+
+function renderRules(){
+  const c=S.config;
+  el('tools').innerHTML='';
+  el('main').innerHTML=`<div class="page rules"><h2>目前採用的排程規則</h2><ol>
+  <li><b>排順序：</b>每人的「繪製期間」依主辦催繳日（Turn Over＋${c.turnDays} 天）由早到晚排；尚無 Turn Over 的依原預計繳交日接在後面。FSR（需求單）與舊機台排在一般機台之後。你手動調的順序優先（按「自動排序」才會重排）。</li>
+  <li><b>起算：</b>每人從排程起始日（目前 ${c.startDate}）起連續排，不留空檔；扣掉週末和下列假日。</li>
+  <li><b>工作天：</b>BG、SG 各依點數區間表換算天數，同一台機台的 BG＋SG 合計後無條件進位，同一台的 BG／SG 排在同一段日期。</li>
+  <li><b>預計繳交日：</b>＝繪製期間的最後一天。</li>
+  <li><b>指定日期：</b>可以設「最早開始日」（不會比它早）或「固定期間」（照指定日期排，後面接續）。也可手動覆寫工作天。</li>
+  <li><b>已交付：</b>按「已交付」後，機台移出排程；同一個人其他機台的日期<b>不會提前</b>（程式會把它們的最早開始日鎖在目前日期）。</li>
+  <li><b>點數：</b>區塊點數＝一般＋FSR（FSR 另列）；舊機台的點數不計。</li>
+  <li><b>顏色：</b>淡黃＝主辦催圖、粉紅＝FSR、淡綠＝舊機台、淡紫＝退圖、灰＝指定標示。</li>
+  <li><b>新人派工：</b>設有「新人到職日」的人，依到職月數限制單台點數：${c.newbie.map(t=>`未滿 ${t.months} 個月 ${t.max} 點以下`).join('；')}；滿期後不限。拖曳換人或新增機台超過上限時會先提醒（可選擇仍要派）；「自動分配」會直接跳過超過上限的新人。</li>
+  <li><b>自動分配：</b>「未分配」的機台，逐台分給「加到最後後最早做完」的人。</li></ol>
+  <h3>點數區間表（天數）</h3>
+  <table class="t"><tr><th>點數 ≥</th><th>BG 天數</th><th>SG 天數</th></tr>${c.table.map(b=>`<tr><td>${b.min}</td><td>${b.bg}</td><td>${b.sg}</td></tr>`).join('')}</table>
+  <h3>假日</h3><p>${c.holidays.join('、')}</p><p class="hint">要修改以上內容，按上方「設定」。</p></div>`;
+}
+
+function addPerson(){
+  const d=el('dlg');
+  d.innerHTML=`<h2>新增人員（${SECN[tab]}）</h2><div class="grid" style="grid-template-columns:110px 1fr">
+   <label>姓名</label><input type="text" id="ap_n">
+   <label>新人到職日</label><input type="date" id="ap_j"></div>
+   <div class="hint" style="margin-top:8px">是新人才填到職日；${S.config.newbie.map(t=>`未滿 ${t.months} 個月 ${t.max} 點以下`).join('、')}。</div>
+   <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="ap_ok">新增</button></div>`;
+  d.showModal(); el('ap_n').focus();
+  el('ap_ok').onclick=()=>{const n=el('ap_n').value.trim(); if(!n){toast('請輸入姓名');return} d.close(); api({op:'addPerson',sec:tab,name:n,joined:el('ap_j').value})};
+}
+function setJoined(sec,name,cur){
+  const d=el('dlg');
+  d.innerHTML=`<h2>${esc(name)} 新人到職日</h2><div class="grid" style="grid-template-columns:110px 1fr"><label>到職日</label><input type="date" id="sj" value="${cur}"></div>
+   <div class="hint" style="margin-top:8px">清空＝不是新人（不受上限限制）。</div>
+   <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="sj_ok">儲存</button></div>`;
+  d.showModal(); el('sj_ok').onclick=()=>{d.close();api({op:'setJoined',sec,name,joined:el('sj').value})};
+}
+function deliver(key){
+  const [u]=findUnit(key); const d=el('dlg');
+  d.innerHTML=`<h2>已交付：${esc(u.eq)}</h2><div class="grid" style="grid-template-columns:100px 1fr">
+   <label>繳交日期</label><input type="date" id="dv_d" value="${today()}">
+   <label>繳交總套</label><div><label><input type="radio" name="dv_t" value="銳澤" checked> 銳澤</label>　<label><input type="radio" name="dv_t" value="帆宣"> 帆宣</label></div></div>
+   <div class="hint" style="margin-top:8px">移出排程後，同一個人其他機台的日期不會提前。</div>
+   <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="dv_ok">確認已交付</button></div>`;
+  d.showModal();
+  el('dv_ok').onclick=()=>{const date=el('dv_d').value; if(!date){toast('請填繳交日期');return} const to=document.querySelector('input[name=dv_t]:checked').value; d.close(); api({op:'deliver',key,date,to})};
+}
+
+function findUnit(key){for(const b of S.blocks)for(const u of b.units)if(u.key===key)return [u,b];return [null,null]}
+function editUnit(key,target){
+  const isNew=!key; let u,b;
+  if(isNew){u={eq:'',micap:'',loc:'',turn:'',due0:'',rows:[{bs:'BG',pts:0,note:''}],yellow:false,grey:false,retreat:false,iso:'',minStart:'',fixStart:'',fixEnd:'',daysOverride:0}}
+  else [u,b]=findUnit(key);
+  const bg=u.rows.find(r=>r.bs==='BG'), sg=u.rows.find(r=>r.bs==='SG');
+  const people=S.blocks.filter(x=>x.sec===(isNew?tab:b.sec));
+  const d=el('dlg');
+  d.innerHTML=`<h2>${isNew?'新增機台':'編輯 '+esc(u.eq)}</h2><div class="grid">
+   ${isNew?`<label>人員</label><select id="f_to">${people.map(x=>`<option value="${esc(x.sec+'|'+x.name)}">${x.name===''?'未分配':esc(x.name)}</option>`).join('')}</select>`:''}
+   <label>機台EQ</label><input type="text" id="f_eq" value="${esc(u.eq)}" ${isNew?'':'disabled'}>
+   <label>Micap No.</label><input type="text" id="f_micap" value="${esc(u.micap)}">
+   <label>位置</label><input type="text" id="f_loc" value="${esc(u.loc)}" placeholder="例如 A1-3F">
+   <label>BG 點數</label><div class="row2"><input type="number" id="f_bg" value="${bg?bg.pts:''}" step="0.5"><input type="text" id="f_bgn" placeholder="BG 備註" value="${esc(bg?bg.note:'')}"></div>
+   <label>SG 點數</label><div class="row2"><input type="number" id="f_sg" value="${sg?sg.pts:''}" step="0.5"><input type="text" id="f_sgn" placeholder="SG 備註" value="${esc(sg?sg.note:'')}"></div>
+   <label>Turn Over 日期</label><input type="date" id="f_turn" value="${esc(u.turn)}">
+   <label>原預計繳交日</label><input type="date" id="f_due0" value="${esc(u.due0)}">
+   <label>標示</label><div><label><input type="checkbox" id="f_y" ${u.yellow?'checked':''}> 主辦催圖</label>　<label><input type="checkbox" id="f_r" ${u.retreat?'checked':''}> 退圖</label>　<label><input type="checkbox" id="f_g" ${u.grey?'checked':''}> 灰底</label></div>
+   <label>有無ISO圖</label><select id="f_iso"><option value="">待確認</option><option value="有" ${u.iso==='有'?'selected':''}>有</option><option value="無" ${u.iso==='無'?'selected':''}>無</option></select>
+   <label>最早開始日</label><input type="date" id="f_min" value="${esc(u.minStart)}">
+   <label>固定期間</label><div class="row2"><input type="date" id="f_fs" value="${esc(u.fixStart)}"><input type="date" id="f_fe" value="${esc(u.fixEnd)}"></div>
+   <label>工作天（手動）</label><input type="number" id="f_days" value="${u.daysOverride||''}" placeholder="空白＝依點數區間表" min="0">
+  </div>
+  <div class="hint" style="margin-top:8px">FSR／舊機台是依「設定」裡的機台名單判定。</div>
+  <div class="foot">${isNew?'':`<button onclick="removeUnit('${esc(u.key)}')">刪除這台</button>`}<span style="flex:1"></span><button onclick="el('dlg').close()">取消</button><button class="pri" id="f_ok">${isNew?'新增':'儲存'}</button></div>`;
+  d.showModal();
+  el('f_ok').onclick=()=>{
+    const v=id=>el(id).value.trim();
+    const rows=[];
+    if(v('f_bg')!==''||v('f_bgn')) rows.push({bs:'BG',pts:parseFloat(v('f_bg'))||0,note:v('f_bgn'),done:bg?bg.done:''});
+    if(v('f_sg')!==''||v('f_sgn')) rows.push({bs:'SG',pts:parseFloat(v('f_sg'))||0,note:v('f_sgn'),done:sg?sg.done:''});
+    if(!rows.length){toast('請至少填 BG 或 SG 點數');return}
+    const unit={key:u.key||'',eq:isNew?v('f_eq'):u.eq,micap:v('f_micap'),loc:v('f_loc'),turn:v('f_turn'),due0:v('f_due0'),rows,
+      yellow:el('f_y').checked,retreat:el('f_r').checked,grey:el('f_g').checked,iso:v('f_iso'),isoDue:u.isoDue||'',
+      minStart:v('f_min'),fixStart:v('f_fs'),fixEnd:v('f_fe'),daysOverride:parseInt(v('f_days'))||0};
+    if((unit.fixStart&&!unit.fixEnd)||(!unit.fixStart&&unit.fixEnd)){toast('固定期間要同時填開始與結束');return}
+    el('dlg').close();
+    if(isNew){const [sec,name]=el('f_to').value.split('|');api({op:'add',sec,name,unit})}
+    else api({op:'edit',key:u.key,unit});
+  };
+}
+function removeUnit(key){ if(confirm('確定刪除這台機台？（若是已交付，請用「已交付」而不是刪除）')){el('dlg').close();api({op:'remove',key})} }
+
+function openSettings(){
+  const c=S.config, d=el('dlg');
+  d.innerHTML=`<h2>設定</h2><div class="grid">
+   <label>排程起始日</label><input type="date" id="c_start" value="${esc(c.startDate)}">
+   <label>主辦催繳＝Turn Over＋</label><input type="number" id="c_turn" value="${c.turnDays}"><label>假日（每行一天）</label><textarea id="c_hol" rows="6">${esc(c.holidays.join('\n'))}</textarea>
+   <label>點數區間表<br><span class="hint">每行：點數,BG天,SG天</span></label><textarea id="c_tab" rows="6">${esc(c.table.map(b=>[b.min,b.bg,b.sg].join(',')).join('\n'))}</textarea>
+   <label>新人派工上限<br><span class="hint">每行：未滿幾個月,單台點數上限</span></label><textarea id="c_nb" rows="3">${esc((c.newbie||[]).map(t=>t.months+','+t.max).join('\n'))}</textarea>
+   <label>FSR（需求單）機台<br><span class="hint">每行一個EQ；Micap 為 NNNNNN_N 也算 FSR</span></label><textarea id="c_fsr" rows="5">${esc(c.fsrList.join('\n'))}</textarea>
+   <label>舊機台（點數不計）</label><textarea id="c_old" rows="4">${esc(c.oldList.join('\n'))}</textarea>
+   <label>舊機台色（點數照算）</label><textarea id="c_oc" rows="4">${esc(c.oldColorList.join('\n'))}</textarea></div>
+  <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="c_ok">儲存</button></div>`;
+  d.showModal();
+  el('c_ok').onclick=()=>{
+    const lines=id=>el(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
+    const table=lines('c_tab').map(l=>{const p=l.split(',').map(Number);return {min:p[0],bg:p[1],sg:p[2]}}).filter(b=>!isNaN(b.min)&&!isNaN(b.bg)&&!isNaN(b.sg)).sort((a,b)=>a.min-b.min);
+    const config={startDate:el('c_start').value,turnDays:parseInt(el('c_turn').value)||14,holidays:lines('c_hol'),table,fsrList:lines('c_fsr'),oldList:lines('c_old'),oldColorList:lines('c_oc'),newbie:lines('c_nb').map(l=>{const p=l.split(',').map(Number);return {months:p[0],max:p[1]}}).filter(t=>t.months>0&&t.max>0).sort((a,b)=>a.months-b.months)};
+    el('dlg').close(); api({op:'config',config});
+  };
+}
+load();
+</script>
+</body>
+</html>

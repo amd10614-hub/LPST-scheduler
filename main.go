@@ -1,0 +1,954 @@
+package main
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed web/index.html
+var indexHTML []byte
+
+//go:embed default.json
+var defaultJSON []byte
+
+var (
+	mu        sync.Mutex
+	proj      *Project
+	undoStack [][]byte
+	savePath  string
+	lastPing  = time.Now()
+	pinged    bool
+)
+
+func ensurePools(p *Project) {
+	for _, sec := range []string{"A12", "A3"} {
+		if p.findBlock(sec, "") == nil {
+			p.Blocks = append([]*Block{{Sec: sec, Name: "", Order: []string{}}}, p.Blocks...)
+		}
+	}
+}
+
+func loadDefault() *Project {
+	var p Project
+	if err := json.Unmarshal(defaultJSON, &p); err != nil || p.Units == nil {
+		p = Project{Config: defaultConfig(), Units: map[string]*Unit{}}
+	}
+	ensurePools(&p)
+	return &p
+}
+
+var sessions = map[string]string{} // token → 發出時的密碼雜湊
+
+func hashPwd(salt, pwd string) string {
+	h := sha256.Sum256([]byte(salt + "|" + pwd))
+	return hex.EncodeToString(h[:])
+}
+
+// 沒設定自訂密碼時，預設密碼是 1234
+func pwdState() (salt, hash string) {
+	if proj.PwdHash == "" {
+		return "default", hashPwd("default", "1234")
+	}
+	return proj.PwdSalt, proj.PwdHash
+}
+
+func authOK(r *http.Request) bool {
+	_, cur := pwdState()
+	h, ok := sessions[r.Header.Get("X-Token")]
+	return ok && h == cur
+}
+
+func newToken() string {
+	b := make([]byte, 16)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+var (
+	lastMod  time.Time
+	lastSize int64
+	exeDir   string
+)
+
+// 資料檔位置：exe 旁的「資料路徑.txt」可寫共用資料夾（網路磁碟機或 UNC 路徑）；沒有就放在 exe 旁
+// 預設共用資料夾：建置時用 -ldflags "-X main.defaultShared=路徑" 帶入；沒帶就只用 exe 旁或「資料路徑.txt」
+var defaultShared = ""
+
+func resolveSavePath() string {
+	p := filepath.Join(exeDir, "排程專案.json")
+	if _, e := os.Stat(filepath.Join(exeDir, "資料路徑.txt")); e != nil && defaultShared != "" {
+		if st, err := os.Stat(defaultShared); err == nil && st.IsDir() { // 公共槽連得到：記成資料路徑，之後換版也沿用
+			os.WriteFile(filepath.Join(exeDir, "資料路徑.txt"), []byte(defaultShared+"\r\n"), 0644)
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(exeDir, "資料路徑.txt")); err == nil {
+		t := strings.TrimPrefix(string(b), "\ufeff")
+		for _, ln := range strings.Split(t, "\n") {
+			ln = strings.Trim(strings.TrimSpace(ln), "\"'")
+			if ln == "" {
+				continue
+			}
+			if strings.HasSuffix(strings.ToLower(ln), ".json") {
+				p = ln
+			} else {
+				p = filepath.Join(ln, "排程專案.json")
+			}
+			break
+		}
+	}
+	return p
+}
+
+func statMark() {
+	if st, err := os.Stat(savePath); err == nil {
+		lastMod, lastSize = st.ModTime(), st.Size()
+	}
+}
+
+// 檔案被別人改過就重新讀進來；回傳是否有更新
+func refresh() bool {
+	st, err := os.Stat(savePath)
+	if err != nil {
+		return false
+	}
+	if st.ModTime().Equal(lastMod) && st.Size() == lastSize {
+		return false
+	}
+	for i := 0; i < 3; i++ {
+		b, err := os.ReadFile(savePath)
+		if err == nil {
+			var p Project
+			if json.Unmarshal(b, &p) == nil && p.Units != nil {
+				ensurePools(&p)
+				proj = &p
+				undoStack = nil
+				lastMod, lastSize = st.ModTime(), st.Size()
+				return true
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return false
+}
+
+func lockShared() func() {
+	lp := savePath + ".lock"
+	for i := 0; i < 60; i++ {
+		f, err := os.OpenFile(lp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+		if err == nil {
+			f.Close()
+			return func() { os.Remove(lp) }
+		}
+		if st, e := os.Stat(lp); e == nil && time.Since(st.ModTime()) > 20*time.Second {
+			os.Remove(lp)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return func() {}
+}
+
+func save() {
+	if savePath == "" || proj == nil {
+		return
+	}
+	host, _ := os.Hostname()
+	proj.UpdatedAt, proj.UpdatedBy = time.Now().Format("2006-01-02 15:04:05"), host
+	b, _ := json.MarshalIndent(proj, "", " ")
+	tmp := savePath + ".tmp"
+	if os.WriteFile(tmp, b, 0644) == nil {
+		if os.Rename(tmp, savePath) != nil {
+			os.Remove(savePath)
+			if os.Rename(tmp, savePath) != nil {
+				os.WriteFile(savePath, b, 0644)
+			}
+		}
+	} else {
+		os.WriteFile(savePath, b, 0644)
+	}
+	statMark()
+}
+
+type unitView struct {
+	*Unit
+	Sched
+	Fsr      bool    `json:"fsr"`
+	Old      bool    `json:"old"`
+	OldColor bool    `json:"oldColor"`
+	TotalPts float64 `json:"totalPts"`
+	Block    string  `json:"block"`
+}
+
+func (p *Project) limitErr(b *Block, u *Unit) string {
+	if b == nil || u == nil {
+		return ""
+	}
+	mx, mo := p.Config.newbieMax(b.Joined, time.Now())
+	if mx > 0 && u.Pts() > mx {
+		return fmt.Sprintf("LIMIT:%s 到職第 %d 個月，單台上限 %v 點，%s 有 %v 點", b.Name, mo+1, mx, u.Eq, u.Pts())
+	}
+	return ""
+}
+
+type blockView struct {
+	Joined string     `json:"joined"`
+	Limit  float64    `json:"limit"`
+	Month  int        `json:"month"`
+	Sec    string     `json:"sec"`
+	Name   string     `json:"name"`
+	Start  string     `json:"start"`
+	Units  []unitView `json:"units"`
+	N      int        `json:"n"`
+	Gen    float64    `json:"gen"`
+	Fsr    float64    `json:"fsr"`
+	Old    float64    `json:"old"`
+	Finish string     `json:"finish"`
+}
+
+func buildState() map[string]interface{} {
+	proj.Config.Newbie = proj.Config.newbieTable()
+	sc := proj.schedule()
+	var bv []blockView
+	for _, b := range proj.Blocks {
+		v := blockView{Sec: b.Sec, Name: b.Name, Start: b.Start, Joined: b.Joined, Units: []unitView{}}
+		v.Limit, v.Month = proj.Config.newbieMax(b.Joined, time.Now())
+		v.N, v.Gen, v.Fsr, v.Old = proj.blockStats(b)
+		for _, k := range b.Order {
+			u := proj.Units[k]
+			if u == nil {
+				continue
+			}
+			uv := unitView{Unit: u, Sched: sc[k], Fsr: u.IsFSR(&proj.Config), Old: u.IsOld(&proj.Config),
+				OldColor: u.IsOldColor(&proj.Config), TotalPts: u.Pts(), Block: b.Sec + "|" + b.Name}
+			v.Units = append(v.Units, uv)
+			if sc[k].End > v.Finish {
+				v.Finish = sc[k].End
+			}
+		}
+		bv = append(bv, v)
+	}
+	var del []*Unit
+	for _, u := range proj.Units {
+		if u.Delivered {
+			del = append(del, u)
+		}
+	}
+	sort.Slice(del, func(i, j int) bool { return del[i].Key < del[j].Key })
+	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "version": myVersion(), "locked": true, "custom": proj.PwdHash != "", "requests": proj.Requests}
+}
+
+type op struct {
+	Op     string          `json:"op"`
+	Key    string          `json:"key"`
+	Sec    string          `json:"sec"`
+	Name   string          `json:"name"`
+	To     string          `json:"to"`
+	Dir    int             `json:"dir"`
+	Index  int             `json:"index"`
+	Date   string          `json:"date"`
+	Unit   *Unit           `json:"unit"`
+	Config *Config         `json:"config"`
+	Start  string          `json:"start"`
+	Extra  json.RawMessage `json:"extra"`
+	Reason string          `json:"reason"`
+	Joined string          `json:"joined"`
+	Force  bool            `json:"force"`
+	ID     string          `json:"id"`
+	Type   string          `json:"type"`
+	By     string          `json:"by"`
+}
+
+func sortKey(p *Project, u *Unit) (int, int, string) {
+	cls := 0
+	if u.IsFSR(&p.Config) || u.IsOld(&p.Config) {
+		cls = 1
+	}
+	if t, ok := u.turn14(&p.Config); ok {
+		return cls, 0, t.Format(dfmt)
+	}
+	d := u.Due0
+	if d == "" {
+		d = "9999-12-31"
+	}
+	return cls, 1, d
+}
+
+func keyLess(p *Project, a, b *Unit) bool {
+	c1, h1, d1 := sortKey(p, a)
+	c2, h2, d2 := sortKey(p, b)
+	if c1 != c2 {
+		return c1 < c2
+	}
+	if h1 != h2 {
+		return h1 < h2
+	}
+	return d1 < d2
+}
+
+func insertByTurn(p *Project, b *Block, key string) {
+	u := p.Units[key]
+	for i, k := range b.Order {
+		if x := p.Units[k]; x != nil && keyLess(p, u, x) {
+			b.Order = append(b.Order[:i], append([]string{key}, b.Order[i:]...)...)
+			return
+		}
+	}
+	b.Order = append(b.Order, key)
+}
+
+func mdStr(s string) string {
+	if len(s) >= 10 {
+		return s[5:7] + "/" + s[8:10]
+	}
+	return s
+}
+
+func autoSort(p *Project, b *Block) {
+	sort.SliceStable(b.Order, func(i, j int) bool {
+		a, bb := p.Units[b.Order[i]], p.Units[b.Order[j]]
+		c1, h1, d1 := sortKey(p, a)
+		c2, h2, d2 := sortKey(p, bb)
+		if c1 != c2 {
+			return c1 < c2
+		}
+		if h1 != h2 {
+			return h1 < h2
+		}
+		return d1 < d2
+	})
+}
+
+func apply(o op) error {
+	switch o.Op {
+	case "move":
+		b := proj.blockOf(o.Key)
+		if b == nil {
+			return fmt.Errorf("找不到機台")
+		}
+		for i, k := range b.Order {
+			if k == o.Key {
+				j := i + o.Dir
+				if j >= 0 && j < len(b.Order) {
+					b.Order[i], b.Order[j] = b.Order[j], b.Order[i]
+				}
+				break
+			}
+		}
+	case "moveTo": // 換人：依 Turn Over 時間自動排進對方的順序，並留下「誰轉來／原交期」備註
+		parts := strings.SplitN(o.To, "|", 2)
+		if len(parts) != 2 {
+			return fmt.Errorf("目標錯誤")
+		}
+		u := proj.Units[o.Key]
+		if u == nil {
+			return fmt.Errorf("找不到機台")
+		}
+		from := proj.blockOf(o.Key)
+		orig := proj.schedule()[o.Key].End
+		tb := proj.ensureBlock(parts[0], parts[1])
+		if from == tb {
+			return nil
+		}
+		if e := proj.limitErr(tb, u); e != "" && !o.Force {
+			return fmt.Errorf("%s", e)
+		}
+		proj.removeFromBlocks(o.Key)
+		insertByTurn(proj, tb, o.Key)
+		fn := "未分配"
+		if from != nil && from.Name != "" {
+			fn = from.Name
+		}
+		u.Logs = append(u.Logs, Log{At: time.Now().Format("2006-01-02 15:04"), Kind: "transfer",
+			Text: fmt.Sprintf("由 %s 轉來；原交期 %s", fn, mdStr(orig))})
+	case "reorder": // 拖曳改順序：必須填原因
+		if strings.TrimSpace(o.Reason) == "" {
+			return fmt.Errorf("請填寫更改順序的原因")
+		}
+		b := proj.blockOf(o.Key)
+		u := proj.Units[o.Key]
+		if b == nil || u == nil {
+			return fmt.Errorf("找不到機台")
+		}
+		from := -1
+		for i, k := range b.Order {
+			if k == o.Key {
+				from = i
+			}
+		}
+		to := o.Index
+		if to < 0 {
+			to = 0
+		}
+		if to >= len(b.Order) {
+			to = len(b.Order) - 1
+		}
+		if to == from {
+			return nil
+		}
+		orig := proj.schedule()[o.Key].End
+		b.Order = append(b.Order[:from], b.Order[from+1:]...)
+		b.Order = append(b.Order[:to], append([]string{o.Key}, b.Order[to:]...)...)
+		u.Logs = append(u.Logs, Log{At: time.Now().Format("2006-01-02 15:04"), Kind: "reorder",
+			Text: fmt.Sprintf("調整順序（第 %d 位→第 %d 位）：%s；原交期 %s", from+1, to+1, strings.TrimSpace(o.Reason), mdStr(orig))})
+	case "edit":
+		u := proj.Units[o.Key]
+		if u == nil || o.Unit == nil {
+			return fmt.Errorf("找不到機台")
+		}
+		n := o.Unit
+		u.Micap, u.Loc, u.Turn, u.Due0 = n.Micap, n.Loc, n.Turn, n.Due0
+		u.Rows = n.Rows
+		u.Yellow, u.Grey, u.Retreat, u.ISO, u.ISODue = n.Yellow, n.Grey, n.Retreat, n.ISO, n.ISODue
+		u.MinStart, u.FixStart, u.FixEnd, u.DaysOverride = n.MinStart, n.FixStart, n.FixEnd, n.DaysOverride
+	case "request":
+		u := proj.Units[o.Key]
+		if u == nil {
+			return fmt.Errorf("找不到機台")
+		}
+		by := strings.TrimSpace(o.By)
+		if by == "" {
+			return fmt.Errorf("請填寫你的名字")
+		}
+		if o.Type == "reorder" && strings.TrimSpace(o.Reason) == "" {
+			return fmt.Errorf("請填寫更改順序的原因")
+		}
+		from := proj.blockOf(o.Key)
+		fs := ""
+		if from != nil {
+			fs = from.Sec + "|" + from.Name
+		}
+		for _, q := range proj.Requests {
+			if q.Status == "待處理" && q.Key == o.Key && q.Type == o.Type && q.To == o.To && q.Index == o.Index {
+				return fmt.Errorf("已經有相同的請求在等待處理")
+			}
+		}
+		proj.Seq++
+		proj.Requests = append(proj.Requests, Request{ID: fmt.Sprintf("r%d", proj.Seq), Type: o.Type, Key: o.Key, Eq: u.Eq,
+			From: fs, To: o.To, Index: o.Index, Reason: strings.TrimSpace(o.Reason), By: by,
+			At: time.Now().Format("2006-01-02 15:04"), Status: "待處理"})
+	case "approveReq", "rejectReq":
+		var q *Request
+		for i := range proj.Requests {
+			if proj.Requests[i].ID == o.ID {
+				q = &proj.Requests[i]
+			}
+		}
+		if q == nil || q.Status != "待處理" {
+			return fmt.Errorf("這筆請求已處理或不存在")
+		}
+		if o.Op == "approveReq" {
+			var e error
+			if q.Type == "transfer" {
+				e = apply(op{Op: "moveTo", Key: q.Key, To: q.To, Index: -1, Force: o.Force})
+			} else {
+				if b := proj.blockOf(q.Key); b == nil || b.Sec+"|"+b.Name != q.From {
+					return fmt.Errorf("這台機台已經不在原本的位置，請退回這筆請求")
+				}
+				e = apply(op{Op: "reorder", Key: q.Key, Index: q.Index, Reason: q.Reason + "（" + q.By + " 請求）"})
+			}
+			if e != nil {
+				return e
+			}
+			q.Status = "已核准"
+			if u := proj.Units[q.Key]; u != nil && q.Type == "transfer" && len(u.Logs) > 0 {
+				u.Logs[len(u.Logs)-1].Text += "（" + q.By + " 請求" + map[bool]string{true: "：" + q.Reason, false: ""}[q.Reason != ""] + "）"
+			}
+		} else {
+			q.Status = "已退回"
+		}
+		q.Done = time.Now().Format("2006-01-02 15:04")
+	case "setMark": // yellow｜fsr｜none
+		u := proj.Units[o.Key]
+		if u == nil {
+			return fmt.Errorf("找不到機台")
+		}
+		switch o.Joined {
+		case "yellow":
+			u.Yellow, u.FSROv = true, "no"
+		case "fsr":
+			u.Yellow, u.FSROv = false, "yes"
+		default:
+			u.Yellow, u.FSROv = false, "no"
+		}
+	case "setIso":
+		u := proj.Units[o.Key]
+		if u == nil {
+			return fmt.Errorf("找不到機台")
+		}
+		u.ISO, u.ISODue = o.Joined, ""
+		if o.Joined == "無" {
+			u.ISODue = o.Date
+		}
+	case "deliver":
+		u := proj.Units[o.Key]
+		b := proj.blockOf(o.Key)
+		if u == nil || b == nil {
+			return fmt.Errorf("找不到機台")
+		}
+		sc := proj.schedule()
+		// 其他機台日期不提前：以目前開始日當作最早開始日
+		for _, k := range b.Order {
+			if k == o.Key {
+				continue
+			}
+			x := proj.Units[k]
+			if x.FixStart != "" {
+				continue
+			}
+			if x.MinStart == "" || x.MinStart < sc[k].Start {
+				x.MinStart = sc[k].Start
+			}
+		}
+		u.Delivered, u.DeliveredDate, u.Person, u.Sec, u.DeliveredTo = true, o.Date, b.Name, b.Sec, o.To
+		proj.removeFromBlocks(o.Key)
+	case "undeliver":
+		u := proj.Units[o.Key]
+		if u == nil {
+			return fmt.Errorf("找不到機台")
+		}
+		b := proj.ensureBlock(u.Sec, u.Person)
+		u.Delivered = false
+		b.Order = append(b.Order, o.Key)
+	case "add":
+		if o.Unit == nil || o.Unit.Eq == "" {
+			return fmt.Errorf("請輸入機台EQ")
+		}
+		n := o.Unit
+		key := n.Eq + "|" + n.Micap
+		for i := 2; proj.Units[key] != nil; i++ {
+			key = fmt.Sprintf("%s|%s#%d", n.Eq, n.Micap, i)
+		}
+		n.Key = key
+		proj.Units[key] = n
+		b := proj.ensureBlock(o.Sec, o.Name)
+		if e := proj.limitErr(b, n); e != "" && !o.Force {
+			delete(proj.Units, key)
+			return fmt.Errorf("%s", e)
+		}
+		b.Order = append(b.Order, key)
+	case "setJoined":
+		b := proj.findBlock(o.Sec, o.Name)
+		if b != nil {
+			b.Joined = o.Joined
+		}
+	case "remove":
+		proj.removeFromBlocks(o.Key)
+		delete(proj.Units, o.Key)
+	case "autosort":
+		b := proj.findBlock(o.Sec, o.Name)
+		if b != nil {
+			autoSort(proj, b)
+		}
+	case "autosortAll":
+		for _, b := range proj.Blocks {
+			if o.Sec == "" || b.Sec == o.Sec {
+				autoSort(proj, b)
+			}
+		}
+	case "addPerson":
+		if strings.TrimSpace(o.Name) == "" {
+			return fmt.Errorf("請輸入人名")
+		}
+		proj.ensureBlock(o.Sec, strings.TrimSpace(o.Name)).Joined = o.Joined
+	case "delPerson":
+		b := proj.findBlock(o.Sec, o.Name)
+		if b != nil && len(b.Order) > 0 {
+			return fmt.Errorf("這個人名下還有機台，請先移走")
+		}
+		n := proj.Blocks[:0]
+		for _, x := range proj.Blocks {
+			if x != b {
+				n = append(n, x)
+			}
+		}
+		proj.Blocks = n
+	case "setStart":
+		b := proj.findBlock(o.Sec, o.Name)
+		if b != nil {
+			b.Start = o.Start
+		}
+	case "autoAssign": // 未分配（Name=="") 的機台，逐台分給「最早做完」的人
+		pool := proj.findBlock(o.Sec, "")
+		if pool == nil {
+			return nil
+		}
+		keys := append([]string{}, pool.Order...)
+		sort.SliceStable(keys, func(i, j int) bool {
+			c1, h1, d1 := sortKey(proj, proj.Units[keys[i]])
+			c2, h2, d2 := sortKey(proj, proj.Units[keys[j]])
+			if c1 != c2 {
+				return c1 < c2
+			}
+			if h1 != h2 {
+				return h1 < h2
+			}
+			return d1 < d2
+		})
+		pool.Order = nil
+		for _, k := range keys {
+			best, bestEnd := (*Block)(nil), "9999"
+			for _, b := range proj.Blocks {
+				if b.Sec != o.Sec || b.Name == "" || proj.limitErr(b, proj.Units[k]) != "" {
+					continue
+				}
+				b.Order = append(b.Order, k)
+				sc := proj.schedule()
+				end := sc[k].End
+				b.Order = b.Order[:len(b.Order)-1]
+				if end < bestEnd {
+					best, bestEnd = b, end
+				}
+			}
+			if best == nil {
+				pool.Order = append(pool.Order, k)
+			} else {
+				best.Order = append(best.Order, k)
+			}
+		}
+	case "config":
+		if o.Config != nil {
+			proj.Config = *o.Config
+		}
+	case "reset":
+		proj = loadDefault()
+	default:
+		return fmt.Errorf("未知操作 %s", o.Op)
+	}
+	return nil
+}
+
+func openBrowser(url string) {
+	switch runtime.GOOS {
+	case "windows":
+		exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+	case "darwin":
+		exec.Command("open", url).Start()
+	default:
+		exec.Command("xdg-open", url).Start()
+	}
+}
+
+func jsonOut(w http.ResponseWriter, v interface{}) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	json.NewEncoder(w).Encode(v)
+}
+
+func main() {
+	importPath := flag.String("import", "", "匯入 xlsx 並輸出專案 JSON（建置用）")
+	outPath := flag.String("out", "", "輸出路徑")
+	exportPath := flag.String("export", "", "把專案匯出成 xlsx（測試用）")
+	dump := flag.String("dump", "", "輸出專案排程結果（測試用）")
+	flag.Parse()
+
+	if *importPath != "" {
+		p, err := importXlsx(*importPath)
+		if err != nil {
+			fmt.Println("錯誤:", err)
+			os.Exit(1)
+		}
+		b, _ := json.MarshalIndent(p, "", " ")
+		os.WriteFile(*outPath, b, 0644)
+		fmt.Println("units:", len(p.Units), "blocks:", len(p.Blocks))
+		return
+	}
+	if *dump != "" {
+		b, _ := os.ReadFile(*dump)
+		var p Project
+		json.Unmarshal(b, &p)
+		sc := p.schedule()
+		for _, bl := range p.Blocks {
+			for _, k := range bl.Order {
+				u := p.Units[k]
+				for _, r := range u.Rows {
+					fmt.Printf("%s\t%s\t%s\t%s\t%s\t%s\t%d\n", bl.Sec, bl.Name, u.Eq, r.BS, sc[k].Start, sc[k].End, sc[k].Days)
+				}
+			}
+		}
+		return
+	}
+	if *exportPath != "" {
+		proj = loadDefault()
+		if err := proj.exportXlsx(*exportPath); err != nil {
+			fmt.Println("錯誤:", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	if selfUpdate() {
+		return
+	}
+	exe, _ := os.Executable()
+	exeDir = filepath.Dir(exe)
+	savePath = resolveSavePath()
+	if b, err := os.ReadFile(savePath); err == nil {
+		var p Project
+		if json.Unmarshal(b, &p) == nil && p.Units != nil {
+			ensurePools(&p)
+			proj = &p
+		}
+	}
+	if proj == nil {
+		proj = loadDefault()
+		save()
+	}
+	statMark()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(indexHTML)
+	})
+	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		refresh()
+		jsonOut(w, buildState())
+	})
+	mux.HandleFunc("/api/op", func(w http.ResponseWriter, r *http.Request) {
+		var o op
+		if err := json.NewDecoder(r.Body).Decode(&o); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		unlock := lockShared()
+		defer unlock()
+		refresh()
+		if o.Op != "request" && !authOK(r) {
+			jsonOut(w, map[string]interface{}{"error": "NEEDPWD", "state": buildState()})
+			return
+		}
+		if o.Op == "noop" {
+			jsonOut(w, map[string]interface{}{"state": buildState()})
+			return
+		}
+		if o.Op == "undo" {
+			if n := len(undoStack); n > 0 {
+				var p Project
+				if json.Unmarshal(undoStack[n-1], &p) == nil {
+					proj = &p
+					if proj.Units == nil {
+						proj.Units = map[string]*Unit{}
+					}
+				}
+				undoStack = undoStack[:n-1]
+				save()
+			}
+			jsonOut(w, map[string]interface{}{"state": buildState()})
+			return
+		}
+		snap, _ := json.Marshal(proj)
+		if err := apply(o); err != nil {
+			var p Project
+			if json.Unmarshal(snap, &p) == nil { // 失敗就整個還原，避免半套
+				proj = &p
+			}
+			jsonOut(w, map[string]interface{}{"error": err.Error(), "state": buildState()})
+			return
+		}
+		undoStack = append(undoStack, snap)
+		if len(undoStack) > 60 {
+			undoStack = undoStack[1:]
+		}
+		save()
+		jsonOut(w, map[string]interface{}{"state": buildState()})
+	})
+	mux.HandleFunc("/api/datapath", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Path string }
+		json.NewDecoder(r.Body).Decode(&in)
+		mu.Lock()
+		defer mu.Unlock()
+		pth := strings.Trim(strings.TrimSpace(in.Path), "\"'")
+		txt := filepath.Join(exeDir, "資料路徑.txt")
+		if pth == "" {
+			os.Remove(txt)
+		} else if err := os.WriteFile(txt, []byte(pth+"\r\n"), 0644); err != nil {
+			jsonOut(w, map[string]interface{}{"error": "無法寫入設定：" + err.Error()})
+			return
+		}
+		np := resolveSavePath()
+		if st, err := os.Stat(np); err == nil && st.Size() > 0 { // 新位置已有資料：改用它（大家共用的那份）
+			savePath = np
+			lastMod, lastSize = time.Time{}, 0
+			refresh()
+		} else { // 新位置還沒有資料：把目前的資料放過去
+			savePath = np
+			save()
+			if _, err := os.Stat(np); err != nil {
+				jsonOut(w, map[string]interface{}{"error": "這個位置無法寫入，請確認資料夾存在、有寫入權限"})
+				return
+			}
+		}
+		undoStack = nil
+		jsonOut(w, map[string]interface{}{"state": buildState()})
+	})
+	mux.HandleFunc("/api/auth", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Pwd string }
+		json.NewDecoder(r.Body).Decode(&in)
+		mu.Lock()
+		defer mu.Unlock()
+		refresh()
+		salt, cur := pwdState()
+		if hashPwd(salt, in.Pwd) == cur {
+			t := newToken()
+			sessions[t] = cur
+			jsonOut(w, map[string]interface{}{"token": t})
+			return
+		}
+		jsonOut(w, map[string]interface{}{"error": "密碼錯誤"})
+	})
+	mux.HandleFunc("/api/setpwd", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Old, New string }
+		json.NewDecoder(r.Body).Decode(&in)
+		mu.Lock()
+		defer mu.Unlock()
+		unlock := lockShared()
+		defer unlock()
+		refresh()
+		if salt, cur := pwdState(); hashPwd(salt, in.Old) != cur {
+			jsonOut(w, map[string]interface{}{"error": "目前的密碼不正確"})
+			return
+		}
+		if in.New == "" {
+			proj.PwdSalt, proj.PwdHash = "", ""
+		} else {
+			proj.PwdSalt = newToken()
+			proj.PwdHash = hashPwd(proj.PwdSalt, in.New)
+		}
+		save()
+		t := newToken()
+		_, cur2 := pwdState()
+		sessions[t] = cur2
+		jsonOut(w, map[string]interface{}{"token": t, "state": buildState()})
+	})
+	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		lastPing = time.Now()
+		pinged = true
+		mu.Unlock()
+		w.Write([]byte("ok"))
+	})
+	mux.HandleFunc("/api/quit", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("bye"))
+		go func() { time.Sleep(300 * time.Millisecond); os.Exit(0) }()
+	})
+	mux.HandleFunc("/api/export.xlsx", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		tmp := filepath.Join(os.TempDir(), fmt.Sprintf("sched_%d.xlsx", time.Now().UnixNano()))
+		defer os.Remove(tmp)
+		if err := proj.exportXlsx(tmp); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		b, _ := os.ReadFile(tmp)
+		w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s", urlEnc("排程-"+time.Now().Format("20060102")+".xlsx")))
+		w.Write(b)
+	})
+	mux.HandleFunc("/api/project.json", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		b, _ := json.MarshalIndent(proj, "", " ")
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s", urlEnc("排程專案-"+time.Now().Format("20060102")+".json")))
+		w.Write(b)
+	})
+	mux.HandleFunc("/api/import", func(w http.ResponseWriter, r *http.Request) {
+		r.ParseMultipartForm(64 << 20)
+		file, hdr, err := r.FormFile("file")
+		if err != nil {
+			jsonOut(w, map[string]interface{}{"error": "沒有收到檔案"})
+			return
+		}
+		defer file.Close()
+		data, _ := io.ReadAll(file)
+		var np *Project
+		if strings.HasSuffix(strings.ToLower(hdr.Filename), ".json") {
+			var p Project
+			if err := json.Unmarshal(data, &p); err != nil || p.Units == nil {
+				jsonOut(w, map[string]interface{}{"error": "不是有效的專案檔"})
+				return
+			}
+			ensurePools(&p)
+			np = &p
+		} else {
+			tmp := filepath.Join(os.TempDir(), fmt.Sprintf("imp_%d.xlsx", time.Now().UnixNano()))
+			os.WriteFile(tmp, data, 0600)
+			defer os.Remove(tmp)
+			p, err := importXlsx(tmp)
+			if err != nil {
+				jsonOut(w, map[string]interface{}{"error": err.Error()})
+				return
+			}
+			ensurePools(p)
+			np = p
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if !authOK(r) {
+			jsonOut(w, map[string]interface{}{"error": "NEEDPWD"})
+			return
+		}
+		unlock := lockShared()
+		defer unlock()
+		np.PwdSalt, np.PwdHash = proj.PwdSalt, proj.PwdHash
+		proj = np
+		save()
+		jsonOut(w, map[string]interface{}{"state": buildState()})
+	})
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	url := "http://" + ln.Addr().String() + "/"
+	fmt.Println("排程助手已啟動：", url)
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		openBrowser(url)
+	}()
+	go func() { // 瀏覽器關閉後自動結束
+		for {
+			time.Sleep(5 * time.Second)
+			mu.Lock()
+			idle := time.Since(lastPing)
+			p := pinged
+			mu.Unlock()
+			if (p && idle > 40*time.Second) || (!p && idle > 120*time.Second) {
+				os.Exit(0)
+			}
+		}
+	}()
+	http.Serve(ln, mux)
+}
+
+func urlEnc(s string) string {
+	var sb strings.Builder
+	for _, b := range []byte(s) {
+		if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_' || b == '.' {
+			sb.WriteByte(b)
+		} else {
+			sb.WriteString(fmt.Sprintf("%%%02X", b))
+		}
+	}
+	return sb.String()
+}

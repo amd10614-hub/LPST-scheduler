@@ -1,0 +1,102 @@
+package main
+
+import (
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// 版本標記：建置時用 -ldflags "-X main.verMark=@@VER:yyyymmddHHMM@@" 寫進 exe
+var verMark = "@@VER:0@@"
+
+var verRe = regexp.MustCompile(`@@VER:(\d+)@@`)
+
+func myVersion() int64 {
+	m := verRe.FindStringSubmatch(verMark)
+	if m == nil {
+		return 0
+	}
+	v, _ := strconv.ParseInt(m[1], 10, 64)
+	return v
+}
+
+const ghRepo = "amd10614-hub/LPST-scheduler"
+const assetName = "SchedHelper.exe"
+
+func updateBase() string {
+	if b := os.Getenv("SCHED_UPDATE_BASE"); b != "" {
+		return b
+	}
+	return "https://github.com/" + ghRepo
+}
+
+// 啟動時到 GitHub Releases 看有沒有較新的版本（tag 為 v+建置時間）；有就下載、換掉自己並重新啟動。回傳 true＝已交棒，應結束目前程式
+func selfUpdate() bool {
+	self, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	os.Remove(self + ".old")
+	my := myVersion()
+	if my == 0 { // 開發版不更新
+		return false
+	}
+	cli := &http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := cli.Get(updateBase() + "/releases/latest")
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	loc := resp.Header.Get("Location")
+	i := strings.LastIndex(loc, "/tag/v")
+	if i < 0 {
+		return false
+	}
+	tag := loc[i+len("/tag/"):]
+	v, err := strconv.ParseInt(strings.TrimPrefix(tag, "v"), 10, 64)
+	if err != nil || v <= my {
+		return false
+	}
+	dl := &http.Client{Timeout: 90 * time.Second}
+	r2, err := dl.Get(updateBase() + "/releases/download/" + tag + "/" + assetName)
+	if err != nil {
+		return false
+	}
+	defer r2.Body.Close()
+	if r2.StatusCode != 200 {
+		return false
+	}
+	tmp := self + ".new"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return false
+	}
+	n, err := io.Copy(f, r2.Body)
+	f.Close()
+	if err != nil || n < 1<<20 {
+		os.Remove(tmp)
+		return false
+	}
+	// 執行中的 exe 不能覆蓋，但可以改名：先改名，再把新版放到原位置
+	if os.Rename(self, self+".old") != nil {
+		os.Remove(tmp)
+		return false
+	}
+	if os.Rename(tmp, self) != nil {
+		os.Rename(self+".old", self)
+		os.Remove(tmp)
+		return false
+	}
+	os.Chmod(self, 0755)
+	if exec.Command(self, os.Args[1:]...).Start() != nil {
+		os.Remove(self)
+		os.Rename(self+".old", self)
+		return false
+	}
+	return true
+}
