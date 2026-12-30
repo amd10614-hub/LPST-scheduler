@@ -500,8 +500,8 @@ function copyText(t,msg){
 function noticePanel(){
   const ns=(S.notices||[]).filter(n=>!n.done).slice().reverse();
   return `<h3>狀態變更通知 <span class="chip w">${ns.length}</span></h3>`+(ns.length?ns.map(n=>`<div class="rq" style="background:#FFFBEA"><pre style="margin:0 0 6px;font:inherit;white-space:pre-wrap;line-height:1.6">${esc(noticeText(n))}</pre>
-    <div class="bt"><button class="pri" onclick="copyNotice('${n.id}')">複製</button><button onclick="api({op:'doneNotice',id:'${n.id}'})">已處理</button></div></div>`).join('')
-    +(ns.length>1?`<div class="bt" style="margin-bottom:10px"><button onclick="api({op:'doneNotice',id:'*'})">全部已處理</button></div>`:''):'<div class="hint" style="padding:8px">目前沒有新的通知</div>');
+    <div class="bt"><button class="pri" onclick="copyNotice('${n.id}')">複製</button><button onclick="api({op:'doneNotice',id:'${n.id}'})">已核實</button></div></div>`).join('')
+    +(ns.length>1?`<div class="bt" style="margin-bottom:10px"><button onclick="api({op:'doneNotice',id:'*'})">全部已核實</button></div>`:''):'<div class="hint" style="padding:8px">目前沒有新的通知</div>');
 }
 function reqPanel(){
   const rs=(S.requests||[]).filter(r=>r.status==='待處理');
