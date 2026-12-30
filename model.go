@@ -270,6 +270,7 @@ type Sched struct {
 	Turn14 string `json:"turn14"`
 	Delay  int    `json:"delay"`
 	HasDel bool   `json:"hasDelay"`
+	Early  string `json:"early"` // 鎖定排程的機台：前面機台提前後，本來可以提前到的開始日
 }
 
 func pd(s string) (time.Time, bool) {
@@ -315,9 +316,10 @@ func (p *Project) schedule() map[string]Sched {
 			}
 			days := u.Days(&p.Config)
 			var s, e time.Time
+			early := ""
 			fs, ok1 := pd(u.FixStart)
 			fe, ok2 := pd(u.FixEnd)
-			if ok1 && ok2 {
+			if ok1 && ok2 && !(u.Locked && u.LockedFix) { // 舊版鎖定寫入的固定期間不再生效：鎖定只鎖位置，日期隨前面的機台前後移動
 				s, e = fs, fe
 				days = 0
 				for d := fs; !d.After(fe); d = d.AddDate(0, 0, 1) {
@@ -331,12 +333,16 @@ func (p *Project) schedule() map[string]Sched {
 					s = m
 				}
 				s = nextWork(s, h)
+				if u.Locked && u.LockedFix && ok1 { // 鎖定排程：前面機台提前時維持原本的開始日（不跟著往前）；往後延則照常順延
+					if floor := nextWork(fs, h); floor.After(s) {
+						early = s.Format(dfmt)
+						s = floor
+					}
+				}
 				e = addWork(s, days, h)
 			}
-			if nx := nextWork(e.AddDate(0, 0, 1), h); !u.Locked || nx.After(cur) { // 鎖定的機台不會把後面的機台往前拉
-				cur = nx
-			}
-			sc := Sched{Start: s.Format(dfmt), End: e.Format(dfmt), Days: days}
+			cur = nextWork(e.AddDate(0, 0, 1), h)
+			sc := Sched{Start: s.Format(dfmt), End: e.Format(dfmt), Days: days, Early: early}
 			if t, ok := u.turn14(&p.Config); ok {
 				sc.Turn14 = t.Format(dfmt)
 				sc.Delay = int(e.Sub(t).Hours() / 24)

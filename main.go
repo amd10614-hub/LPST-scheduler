@@ -236,6 +236,7 @@ func save() error {
 	if savePath == "" || proj == nil {
 		return nil
 	}
+	proj.syncLockNotices()
 	if verGreater(schemaMin, proj.MinApp) {
 		proj.MinApp = schemaMin
 	}
@@ -442,10 +443,10 @@ func autoSort(p *Project, b *Block) {
 
 func setLock(p *Project, sc map[string]Sched, u *Unit, on bool) {
 	if on && !u.Locked {
-		u.Locked = true
+		u.Locked = true // 鎖定排程：位置不動（自動排序），日期維持鎖定當下；前面機台提前時不跟著往前（會跳通知），往後延則順延
 		if u.FixStart == "" || u.FixEnd == "" {
-			if s, ok := sc[u.Key]; ok && s.Start != "" {
-				u.FixStart, u.FixEnd, u.LockedFix = s.Start, s.End, true
+			if x, ok := sc[u.Key]; ok && x.Start != "" {
+				u.FixStart, u.FixEnd, u.LockedFix = x.Start, x.End, true
 			}
 		}
 	} else if !on && u.Locked {
