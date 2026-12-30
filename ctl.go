@@ -373,7 +373,7 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 					changed[b] = true
 				}
 			}
-			if u.Prog == "wip" && p.blockOf(u.Key) != nil && p.blockOf(u.Key).Name == "" {
+			if u.Prog == "wip" && p.blockOf(u.Key) != nil { // 未分配或已預排的未完工機台：更新進度，完工就解鎖
 				u.PipeP, u.TestP = pp, tp
 				if done {
 					u.Prog = "done"

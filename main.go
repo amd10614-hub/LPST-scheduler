@@ -422,6 +422,9 @@ func autoSort(p *Project, b *Block) {
 		if a == nil || bb == nil {
 			return false
 		}
+		if (a.Prog == "wip") != (bb.Prog == "wip") { // 預排的未完工機台永遠排最後
+			return bb.Prog == "wip"
+		}
 		c1, h1, d1 := sortKey(p, a)
 		c2, h2, d2 := sortKey(p, bb)
 		if c1 != c2 {
@@ -832,52 +835,10 @@ func apply(o op) error {
 		if b != nil {
 			b.Start = o.Start
 		}
-	case "autoAssign": // 未分配（Name=="") 的機台，逐台分給「最早做完」的人
-		pool := proj.findBlock(o.Sec, "")
-		if pool == nil {
-			return nil
-		}
-		keys := []string{}
-		locked := []string{}
-		for _, k := range pool.Order {
-			if u := proj.Units[k]; u != nil && u.Prog == "wip" {
-				locked = append(locked, k)
-			} else {
-				keys = append(keys, k)
-			}
-		}
-		sort.SliceStable(keys, func(i, j int) bool {
-			c1, h1, d1 := sortKey(proj, proj.Units[keys[i]])
-			c2, h2, d2 := sortKey(proj, proj.Units[keys[j]])
-			if c1 != c2 {
-				return c1 < c2
-			}
-			if h1 != h2 {
-				return h1 < h2
-			}
-			return d1 < d2
-		})
-		pool.Order = locked
-		for _, k := range keys {
-			best, bestEnd := (*Block)(nil), "9999"
-			for _, b := range proj.Blocks {
-				if b.Sec != o.Sec || b.Name == "" || proj.limitErr(b, proj.Units[k]) != "" {
-					continue
-				}
-				b.Order = append(b.Order, k)
-				sc := proj.schedule()
-				end := sc[k].End
-				b.Order = b.Order[:len(b.Order)-1]
-				if end < bestEnd {
-					best, bestEnd = b, end
-				}
-			}
-			if best == nil {
-				pool.Order = append(pool.Order, k)
-			} else {
-				best.Order = append(best.Order, k)
-			}
-		}
+	case "autoAssign": // 未分配（Name=="") 的完工機台，逐台分給「最早做完」的人
+		assignPool(o.Sec, false)
+	case "autoAssignWip": // 預排未完工機台：把未分配裡未完工的機台也排進人員（排在最後面、維持灰色鎖定；完工後自動變一般機台）
+		assignPool(o.Sec, true)
 	case "config":
 		if o.Config != nil {
 			old := proj.Config
@@ -1416,4 +1377,66 @@ func urlEnc(s string) string {
 		}
 	}
 	return sb.String()
+}
+
+// 未分配 → 人員。wip=false：完工機台；wip=true：未完工機台（預排）。
+func assignPool(sec string, wip bool) {
+	pool := proj.findBlock(sec, "")
+	if pool == nil {
+		return
+	}
+	keys, rest := []string{}, []string{}
+	for _, k := range pool.Order {
+		if u := proj.Units[k]; u != nil && (u.Prog == "wip") == wip {
+			keys = append(keys, k)
+		} else {
+			rest = append(rest, k)
+		}
+	}
+	sort.SliceStable(keys, func(i, j int) bool { return keyLess(proj, proj.Units[keys[i]], proj.Units[keys[j]]) })
+	pool.Order = rest
+	place := func(b *Block, k string) { // 完工機台插在預排的未完工機台前面
+		if wip {
+			b.Order = append(b.Order, k)
+			return
+		}
+		at := len(b.Order)
+		for at > 0 {
+			if u := proj.Units[b.Order[at-1]]; u != nil && u.Prog == "wip" {
+				at--
+			} else {
+				break
+			}
+		}
+		b.Order = append(b.Order[:at], append([]string{k}, b.Order[at:]...)...)
+	}
+	for _, k := range keys {
+		best, bestEnd := (*Block)(nil), "9999"
+		for _, b := range proj.Blocks {
+			if b.Sec != sec || b.Name == "" || proj.limitErr(b, proj.Units[k]) != "" {
+				continue
+			}
+			place(b, k)
+			end := proj.schedule()[k].End
+			b.Order = removeKey(b.Order, k)
+			if end < bestEnd {
+				best, bestEnd = b, end
+			}
+		}
+		if best == nil {
+			pool.Order = append(pool.Order, k)
+		} else {
+			place(best, k)
+		}
+	}
+}
+
+func removeKey(o []string, k string) []string {
+	var n []string
+	for _, x := range o {
+		if x != k {
+			n = append(n, x)
+		}
+	}
+	return n
 }
