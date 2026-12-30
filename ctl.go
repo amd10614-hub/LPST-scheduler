@@ -12,10 +12,11 @@ import (
 )
 
 const ctlSheet = "美光HOOK UP (裝機)"
+const fsrSheet = "美光FSR"
 
 // 工程管控表 → 未分配。回傳 (新增台數, 其中完工, 其中未完工, 更新進度台數)
 type ctlResult struct {
-	Added, Done, Wip, Updated, Skipped int
+	Added, Done, Wip, Updated, Skipped, TurnUpd, Resorted int
 }
 
 func serialDate(s string) string {
@@ -46,6 +47,71 @@ func hdr(rows [][]string, want string, from int) int {
 		}
 	}
 	return -1
+}
+
+// 美光FSR 工作表：機台碼 → Turn Over（HOOK-UP B/G 的會勘日；空白或NA時取 PRE HOOK UP 的會勘日）
+func fsrTurns(f *excelize.File) map[string]string {
+	out := map[string]string{}
+	found := false
+	for _, n := range f.GetSheetList() {
+		if n == fsrSheet {
+			found = true
+		}
+	}
+	if !found {
+		return out
+	}
+	it, err := f.Rows(fsrSheet)
+	if err != nil {
+		return out
+	}
+	defer it.Close()
+	cEQ := -1
+	var cDates []int
+	ri := 0
+	for it.Next() {
+		ri++
+		r, _ := it.Columns(excelize.Options{RawCellValue: true})
+		if cEQ < 0 {
+			if ri > 8 {
+				break
+			}
+			for i, c := range r {
+				c = strings.ReplaceAll(strings.ReplaceAll(c, " ", ""), "\n", "")
+				if c == "EQID" {
+					cEQ = i
+				}
+			}
+			if cEQ >= 0 {
+				for i, c := range r {
+					if strings.Contains(strings.ReplaceAll(c, " ", ""), "會勘日") {
+						cDates = append(cDates, i)
+					}
+				}
+			}
+			continue
+		}
+		if cEQ >= len(r) || len(cDates) == 0 {
+			continue
+		}
+		eq := strings.TrimSpace(r[cEQ])
+		if eq == "" || eq == "NA" {
+			continue
+		}
+		d := ""
+		if len(cDates) > 1 && cDates[1] < len(r) {
+			d = serialDate(r[cDates[1]])
+		}
+		if d == "" && cDates[0] < len(r) {
+			d = serialDate(r[cDates[0]])
+		}
+		if d != "" {
+			if _, dup := out[eq]; !dup {
+				out[eq] = d
+			}
+		}
+	}
+	return out
 }
 
 func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
@@ -124,7 +190,22 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 			byEq[u.Eq] = u
 		}
 	}
+	fsrT := fsrTurns(f)
 	res := &ctlResult{}
+	changed := map[*Block]bool{}
+	pickTurn := func(u *Unit, ctlT string) string {
+		ft := fsrT[u.Eq]
+		if u.IsFSR(&p.Config) {
+			if ft != "" {
+				return ft
+			}
+			return ctlT
+		}
+		if ctlT != "" {
+			return ctlT
+		}
+		return ft
+	}
 	for ri := 4; ri < len(all); ri++ {
 		r := all[ri]
 		eq := get(r, cEQ)
@@ -169,7 +250,14 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 			}
 			done = n > 0 && all100
 		}
-		if u := byEq[eq]; u != nil { // 排程裡已有：不動；若還在未分配且鎖定，更新進度
+		if u := byEq[eq]; u != nil { // 排程裡已有：順序不動，只依機台碼更新 Turn Over；若還在未分配且鎖定，更新進度
+			if t := pickTurn(u, serialDate(get(r, cTurn))); t != "" && t != u.Turn && !u.Delivered {
+				u.Turn = t
+				res.TurnUpd++
+				if b := p.blockOf(u.Key); b != nil && b.Name != "" {
+					changed[b] = true
+				}
+			}
 			if u.Prog == "wip" && p.blockOf(u.Key) != nil && p.blockOf(u.Key).Name == "" {
 				u.PipeP, u.TestP = pp, tp
 				if done {
@@ -201,6 +289,9 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 		}
 		loc := strings.ReplaceAll(plant, "-", "") + "-" + get(r, cFloor)
 		u := &Unit{Eq: eq, Micap: get(r, cMic), Loc: loc, Turn: turn, Prog: "wip", PipeP: pp, TestP: tp}
+		if t := pickTurn(u, turn); t != "" {
+			u.Turn = t
+		}
 		if done {
 			u.Prog = "done"
 		}
@@ -225,6 +316,10 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 		} else {
 			res.Wip++
 		}
+	}
+	for b := range changed { // Turn Over 變動的人員，依規則重新排序（鎖定的不動）
+		autoSort(p, b)
+		res.Resorted++
 	}
 	return res, nil
 }
