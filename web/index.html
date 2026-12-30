@@ -143,7 +143,8 @@ header h1{margin-right:14px!important}
 #menu button:hover{background:#eef2fb}
 .card.cs{background:#DDEBF7}.card.cq{background:#FCD5B4}
 .chip.s{background:#DDEBF7;border-color:#8fb4d9}.chip.q2{background:#FCD5B4;border-color:#e0a46f}.chip.g{background:#D9D9D9}
-.due.sm b{font-size:16px;font-weight:700}.due.sm small{margin:0 0 2px}
+.due.sm{display:flex;gap:6px;align-items:baseline;white-space:nowrap}.due.sm b{font-size:16px;font-weight:700}.due.sm small{display:inline;margin:0}
+.vnav{position:absolute!important;top:36px;right:8px;z-index:3}
 .dOver{background:#FFFF00;color:#000;padding:0 5px;border-radius:3px}.dToday{color:#FF0000}.dWeek{color:#0070C0}
 .card.wip{opacity:.5}.card.wip .eq{color:#555}
 .chip.wp{background:#fde2d4;border-color:#e8a07c;color:#8a3200;font-weight:700}
@@ -366,7 +367,7 @@ function colHtml(b){
   const cards=b.units.map((u,i)=>cardHtml(u,i,b,opts)).join('');
   return `<div class="col ${isPool?'pool':''}" data-id="${esc(b.sec+'|'+b.name)}">
     <div class="hd"><h3>${isPool?'未分配':esc(b.name)}</h3>
-    ${isPool?'':`<span class="hint">起始</span><input type="date" value="${esc(b.start||'')}" onchange="api({op:'setStart',sec:'${b.sec}',name:'${esc(b.name)}',start:this.value})" title="空白＝用設定裡的排程起始日">
+    ${isPool?'':`${b.joined?`<span class="hint">起始</span><input type="date" value="${esc(b.start||'')}" onchange="api({op:'setStart',sec:'${b.sec}',name:'${esc(b.name)}',start:this.value})" title="空白＝用設定裡的排程起始日">`:''}
     <button onclick="api({op:'autosort',sec:'${b.sec}',name:'${esc(b.name)}'})">自動排序</button>
     ${b.units.length?'':`<button onclick="api({op:'delPerson',sec:'${b.sec}',name:'${esc(b.name)}'})">刪除</button>`}`}
     </div>
@@ -401,13 +402,13 @@ function cardHtml(u,i,b,opts){
   const p2=pgState[u.key]?' p2':'';
   return `<div class="card ${cls}${p2}" draggable="${wip?'false':'true'}" data-key="${esc(u.key)}" ondragstart="dStart(event)" ondragend="dEnd(event)">
     ${lg.length?`<div class="badge" onclick="showLogs('${esc(u.key)}')" title="點擊查看備註">✎${lg.length>1?lg.length:''}</div>`:''}
-    ${ver?`<div class="due sm"><small>繳交日</small><b>${u.deliveredDate?md(u.deliveredDate):'—'}</b></div>`:`<div class="due"><b class="${dc}">${u.end?md(u.end):'—'}</b><small>${wd(u.end)}</small></div>`}
+    ${ver?`<div class="due sm"><small>繳交日</small><b>${u.deliveredDate?md(u.deliveredDate):'—'}</b></div><button class="nav vnav" onclick="pgTo('${esc(u.key)}',1)" title="看更多">${RIGHT}</button>`:`<div class="due"><b class="${dc}">${u.end?md(u.end):'—'}</b><small>${wd(u.end)}</small></div>`}
     <div class="pages"><div class="track">
      <div class="pg">
       <div class="r1"><span class="eq">${esc(u.eq)}</span></div>
       ${ver?`<div class="chips">${vchip}</div>`:`<div class="pts">${rows}<span class="tot">共 ${fmt(u.totalPts)} 點</span></div>
       ${chips?`<div class="chips">${chips}</div>`:''}`}
-      <div class="ft">${ver?'':isoB+`<span class="dl">${delay}</span>`}<span class="sp"></span><button class="nav" onclick="pgTo('${esc(u.key)}',1)" title="看更多">${RIGHT}</button></div>
+      ${ver?'':`<div class="ft">${isoB}<span class="dl">${delay}</span><span class="sp"></span><button class="nav" onclick="pgTo('${esc(u.key)}',1)" title="看更多">${RIGHT}</button></div>`}
      </div>
      <div class="pg">
       <div class="r1"><span class="eq">${esc(u.eq)}</span></div>
