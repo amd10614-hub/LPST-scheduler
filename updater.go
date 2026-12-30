@@ -139,7 +139,9 @@ func selfUpdate() bool {
 		return false
 	}
 	os.Chmod(self, 0755)
-	if exec.Command(self, os.Args[1:]...).Start() != nil {
+	cmd := exec.Command(self, os.Args[1:]...)
+	cmd.Env = append(os.Environ(), "SCHED_RELAUNCH=1") // 新程式要等舊視窗完全關掉後再開自己的視窗
+	if cmd.Start() != nil {
 		os.Remove(self)
 		os.Rename(self+".old", self)
 		return false

@@ -1088,7 +1088,7 @@ func main() {
 		if r.Method == "POST" { // 立即更新並重新啟動
 			if selfUpdate() {
 				jsonOut(w, map[string]interface{}{"ok": true})
-				go func() { time.Sleep(600 * time.Millisecond); os.Exit(0) }()
+				go func() { time.Sleep(1500 * time.Millisecond); os.Exit(0) }()
 				return
 			}
 			jsonOut(w, map[string]interface{}{"error": "更新失敗（連不到 GitHub、或檔案被占用），請稍後再試"})
@@ -1223,7 +1223,11 @@ func main() {
 	url := "http://" + ln.Addr().String() + "/"
 	fmt.Println("排程助手已啟動：", url)
 	go func() {
-		time.Sleep(300 * time.Millisecond)
+		wait := 300 * time.Millisecond
+		if os.Getenv("SCHED_RELAUNCH") == "1" { // 剛更新完：等舊程式與舊視窗完全關閉，Edge 才不會把新視窗吃掉
+			wait = 4 * time.Second
+		}
+		time.Sleep(wait)
 		openBrowser(url)
 	}()
 	go func() { // 瀏覽器關閉後自動結束

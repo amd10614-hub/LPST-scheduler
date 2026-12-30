@@ -144,7 +144,7 @@ header h1{margin-right:14px!important}
 .card.cs{background:#DDEBF7}.card.cq{background:#FCD5B4}
 .chip.s{background:#DDEBF7;border-color:#8fb4d9}.chip.q2{background:#FCD5B4;border-color:#e0a46f}.chip.g{background:#D9D9D9}
 .due.sm{display:flex;gap:6px;align-items:baseline;white-space:nowrap}.due.sm b{font-size:16px;font-weight:700}.due.sm small{display:inline;margin:0}
-.vnav{position:absolute!important;top:36px;right:8px;z-index:3}
+.vnav{position:absolute!important;top:auto!important;transform:none!important;bottom:6px;right:8px;z-index:3}
 .dOver{background:#FFFF00;color:#000;padding:0 5px;border-radius:3px}.dToday{color:#FF0000}.dWeek{color:#0070C0}
 .card.wip{opacity:.5}.card.wip .eq{color:#555}
 .chip.wp{background:#fde2d4;border-color:#e8a07c;color:#8a3200;font-weight:700}
@@ -276,7 +276,7 @@ async function checkUpd(){
   toast('下載更新中，請稍候…');
   const r=await fetch('/api/update',{method:'POST'}).then(r=>r.json()).catch(e=>({error:String(e)}));
   if(r.error){toast(r.error);return}
-  document.body.innerHTML='<p style="padding:40px;font-size:18px">已更新，新版視窗會自動開啟。這個舊視窗可以關閉。</p>'; setTimeout(()=>window.close(),1500);
+  document.body.innerHTML='<p style="padding:40px;font-size:18px">已更新，約 5 秒後新版視窗會自動開啟。<br><span style="font-size:14px;color:#666">若沒有出現，請重新開啟排程助手。</span></p>'; setTimeout(()=>window.close(),400);
 }
 function doReset(){ if(confirm('要清空成空白專案嗎？目前的所有資料會被覆蓋（建議先「匯出專案檔」備份）。')) api({op:'reset'}) }
 async function quit(){ if(confirm('結束排程助手？')){ await fetch('/api/quit'); document.body.innerHTML='<p style="padding:40px;font-size:18px">已結束。</p>'; setTimeout(()=>window.close(),300) } }
