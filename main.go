@@ -63,11 +63,11 @@ func hashPwd(salt, pwd string) string {
 }
 
 // 沒設定自訂密碼時，預設密碼是 1234
+// 編輯密碼固定寫在程式裡
+const editPassword = "5555"
+
 func pwdState() (salt, hash string) {
-	if proj.PwdHash == "" {
-		return "default", hashPwd("default", "1234")
-	}
-	return proj.PwdSalt, proj.PwdHash
+	return "fixed", hashPwd("fixed", editPassword)
 }
 
 func authOK(r *http.Request) bool {
@@ -313,14 +313,8 @@ func buildState() map[string]interface{} {
 		}
 		bv = append(bv, v)
 	}
-	del := []*Unit{}
-	for _, u := range proj.Units {
-		if u.Delivered {
-			del = append(del, u)
-		}
-	}
-	sort.Slice(del, func(i, j int) bool { return del[i].Key < del[j].Key })
-	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "version": myVersion(), "pathLocked": defaultShared != "", "loadErr": loadErr, "locked": true, "custom": proj.PwdHash != "", "requests": proj.Requests}
+	del := proj.doneViews(time.Now())
+	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "version": myVersion(), "pathLocked": defaultShared != "", "loadErr": loadErr, "locked": true, "requests": proj.Requests}
 }
 
 type op struct {
@@ -405,6 +399,12 @@ func autoSort(p *Project, b *Block) {
 }
 
 func apply(o op) error {
+	switch o.Op {
+	case "move", "moveTo", "reorder", "edit", "setMark", "setIso", "deliver", "check", "request":
+		if u := proj.Units[o.Key]; u != nil && u.Prog == "wip" {
+			return fmt.Errorf("%s 還沒完工（配管 %d%%／測試 %d%%），已鎖定，無法更動", u.Eq, int(u.PipeP*100+.5), int(u.TestP*100+.5))
+		}
+	}
 	switch o.Op {
 	case "move":
 		b := proj.blockOf(o.Key)
@@ -565,35 +565,27 @@ func apply(o op) error {
 		if o.Joined == "無" {
 			u.ISODue = o.Date
 		}
-	case "deliver":
+	case "deliver": // 已交付 → 自主驗證（留在原頁面，不移到已完成）
 		u := proj.Units[o.Key]
-		b := proj.blockOf(o.Key)
-		if u == nil || b == nil {
+		if u == nil || proj.blockOf(o.Key) == nil {
 			return fmt.Errorf("找不到機台")
 		}
-		sc := proj.schedule()
-		// 其他機台日期不提前：以目前開始日當作最早開始日
-		for _, k := range b.Order {
-			if k == o.Key {
-				continue
-			}
-			x := proj.Units[k]
-			if x.FixStart != "" {
-				continue
-			}
-			if x.MinStart == "" || x.MinStart < sc[k].Start {
-				x.MinStart = sc[k].Start
-			}
+		u.Verify, u.GtAt, u.Retreat = "self", "", false
+		u.DeliveredDate, u.DeliveredTo = o.Date, o.To
+	case "check": // 檢查中 → 總套驗證中；滿 5 天自動移到已完成
+		u := proj.Units[o.Key]
+		if u == nil || proj.blockOf(o.Key) == nil {
+			return fmt.Errorf("找不到機台")
 		}
-		u.Delivered, u.DeliveredDate, u.Person, u.Sec, u.DeliveredTo = true, o.Date, b.Name, b.Sec, o.To
-		proj.removeFromBlocks(o.Key)
-	case "undeliver":
+		u.Verify, u.GtAt = "gt", time.Now().Format("2006-01-02")
+	case "undeliver": // 已完成頁的「退圖」：回到排程，變成退圖（紫色）
 		u := proj.Units[o.Key]
 		if u == nil {
 			return fmt.Errorf("找不到機台")
 		}
 		b := proj.ensureBlock(u.Sec, u.Person)
-		u.Delivered = false
+		u.Delivered, u.Verify, u.GtAt, u.Retreat = false, "", "", true
+		u.Logs = append(u.Logs, Log{At: time.Now().Format("2006-01-02 15:04"), Kind: "retreat", Text: time.Now().Format("01/02") + " 退圖"})
 		b.Order = append(b.Order, o.Key)
 	case "add":
 		if o.Unit == nil || o.Unit.Eq == "" {
@@ -658,7 +650,15 @@ func apply(o op) error {
 		if pool == nil {
 			return nil
 		}
-		keys := append([]string{}, pool.Order...)
+		keys := []string{}
+		locked := []string{}
+		for _, k := range pool.Order {
+			if u := proj.Units[k]; u != nil && u.Prog == "wip" {
+				locked = append(locked, k)
+			} else {
+				keys = append(keys, k)
+			}
+		}
 		sort.SliceStable(keys, func(i, j int) bool {
 			c1, h1, d1 := sortKey(proj, proj.Units[keys[i]])
 			c2, h2, d2 := sortKey(proj, proj.Units[keys[j]])
@@ -670,7 +670,7 @@ func apply(o op) error {
 			}
 			return d1 < d2
 		})
-		pool.Order = nil
+		pool.Order = locked
 		for _, k := range keys {
 			best, bestEnd := (*Block)(nil), "9999"
 			for _, b := range proj.Blocks {
@@ -849,6 +849,11 @@ func main() {
 		mu.Lock()
 		defer mu.Unlock()
 		refresh()
+		if loadErr == "" && proj.autoFinish(time.Now()) {
+			unlock := lockShared()
+			save()
+			unlock()
+		}
 		jsonOut(w, buildState())
 	})
 	mux.HandleFunc("/api/op", func(w http.ResponseWriter, r *http.Request) {
@@ -869,6 +874,9 @@ func main() {
 		if o.Op != "request" && !authOK(r) {
 			jsonOut(w, map[string]interface{}{"error": "NEEDPWD", "state": buildState()})
 			return
+		}
+		if proj.autoFinish(time.Now()) {
+			save()
 		}
 		if o.Op == "noop" {
 			jsonOut(w, map[string]interface{}{"state": buildState()})
@@ -949,6 +957,52 @@ func main() {
 		undoStack = nil
 		jsonOut(w, map[string]interface{}{"state": buildState()})
 	})
+	mux.HandleFunc("/api/ctlimport", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		unlock := lockShared()
+		defer unlock()
+		refresh()
+		if loadErr != "" {
+			jsonOut(w, map[string]interface{}{"error": "資料檔讀取失敗，目前無法匯入：" + loadErr})
+			return
+		}
+		if !authOK(r) {
+			jsonOut(w, map[string]interface{}{"error": "NEEDPWD"})
+			return
+		}
+		r.ParseMultipartForm(256 << 20)
+		file, _, err := r.FormFile("file")
+		if err != nil {
+			jsonOut(w, map[string]interface{}{"error": "沒收到檔案"})
+			return
+		}
+		defer file.Close()
+		tmp, _ := os.CreateTemp("", "ctl*.xlsx")
+		io.Copy(tmp, file)
+		tmp.Close()
+		defer os.Remove(tmp.Name())
+		snap, _ := json.Marshal(proj)
+		res, err := proj.importCtl(tmp.Name(), strings.TrimSpace(r.FormValue("cutoff")))
+		restore := func() {
+			var p Project
+			if json.Unmarshal(snap, &p) == nil {
+				proj = &p
+			}
+		}
+		if err != nil {
+			restore()
+			jsonOut(w, map[string]interface{}{"error": err.Error()})
+			return
+		}
+		if err := save(); err != nil {
+			restore()
+			jsonOut(w, map[string]interface{}{"error": err.Error()})
+			return
+		}
+		undoStack = append(undoStack, snap)
+		jsonOut(w, map[string]interface{}{"state": buildState(), "res": res})
+	})
 	mux.HandleFunc("/api/auth", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Pwd string }
 		json.NewDecoder(r.Body).Decode(&in)
@@ -964,29 +1018,11 @@ func main() {
 		}
 		jsonOut(w, map[string]interface{}{"error": "密碼錯誤"})
 	})
-	mux.HandleFunc("/api/setpwd", func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ Old, New string }
-		json.NewDecoder(r.Body).Decode(&in)
+	mux.HandleFunc("/api/authcheck", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
-		defer mu.Unlock()
-		unlock := lockShared()
-		defer unlock()
-		refresh()
-		if salt, cur := pwdState(); hashPwd(salt, in.Old) != cur {
-			jsonOut(w, map[string]interface{}{"error": "目前的密碼不正確"})
-			return
-		}
-		if in.New == "" {
-			proj.PwdSalt, proj.PwdHash = "", ""
-		} else {
-			proj.PwdSalt = newToken()
-			proj.PwdHash = hashPwd(proj.PwdSalt, in.New)
-		}
-		save()
-		t := newToken()
-		_, cur2 := pwdState()
-		sessions[t] = cur2
-		jsonOut(w, map[string]interface{}{"token": t, "state": buildState()})
+		ok := authOK(r)
+		mu.Unlock()
+		jsonOut(w, map[string]interface{}{"ok": ok})
 	})
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()

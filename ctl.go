@@ -1,0 +1,364 @@
+package main
+
+import (
+	"fmt"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/xuri/excelize/v2"
+)
+
+const ctlSheet = "美光HOOK UP (裝機)"
+
+// 工程管控表 → 未分配。回傳 (新增台數, 其中完工, 其中未完工, 更新進度台數)
+type ctlResult struct {
+	Added, Done, Wip, Updated, Skipped int
+}
+
+func serialDate(s string) string {
+	s = strings.TrimSpace(s)
+	if f, err := strconv.ParseFloat(s, 64); err == nil && f > 30000 && f < 80000 {
+		t := time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC).AddDate(0, 0, int(f))
+		return t.Format("2006-01-02")
+	}
+	if len(s) >= 10 {
+		if _, err := time.Parse("2006-01-02", s[:10]); err == nil {
+			return s[:10]
+		}
+	}
+	return ""
+}
+
+func fnum(s string) (float64, bool) {
+	f, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	return f, err == nil
+}
+
+func hdr(rows [][]string, want string, from int) int {
+	for _, r := range rows {
+		for i := from; i < len(r); i++ {
+			if strings.Contains(strings.ReplaceAll(r[i], " ", ""), want) {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
+	f, err := excelize.OpenFile(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	found := false
+	for _, s := range f.GetSheetList() {
+		if s == ctlSheet {
+			found = true
+		}
+	}
+	if !found {
+		return nil, fmt.Errorf("這不是工程管控表（找不到工作表「%s」）", ctlSheet)
+	}
+	it, err := f.Rows(ctlSheet)
+	if err != nil {
+		return nil, err
+	}
+	defer it.Close()
+	var all [][]string
+	empty := 0
+	for it.Next() {
+		r, _ := it.Columns(excelize.Options{RawCellValue: true})
+		all = append(all, r)
+		if len(all) > 5 {
+			if len(r) > 9 && strings.TrimSpace(r[9]) != "" {
+				empty = 0
+			} else {
+				empty++
+			}
+			if empty > 60 {
+				break
+			}
+		}
+		if len(all) > 6000 {
+			break
+		}
+	}
+	head := all
+	if len(head) > 5 {
+		head = head[:5]
+	}
+	cEQ := hdr(head, "EQID", 0)
+	cMic := hdr(head, "MiCAP", 0)
+	cTurn := hdr(head, "TURNOVER", 0)
+	if cEQ < 0 || cMic < 0 || cTurn < 0 {
+		return nil, fmt.Errorf("管控表欄位對不到（EQ ID／MiCAP_NO／TURN OVER）")
+	}
+	cPlant, cFloor := 1, 2
+	cPipe, cTest := cTurn+5, cTurn+6 // 主機台：配管進度、測試進度
+	// 其他群組（B/G、S/G、PUMP）的配管／測試欄：每組 7 欄，從主機台後 8 欄起，主機台 8 欄寬
+	grp := [][2]int{{cTurn + 12, cTurn + 13}, {cTurn + 19, cTurn + 20}, {cTurn + 26, cTurn + 27}}
+	var cNote []int
+	for i, c := range head[1] {
+		if strings.Contains(strings.ReplaceAll(c, " ", ""), "備註") {
+			cNote = append(cNote, i)
+		}
+	}
+	cBG := hdr(head, "B/G", 56)
+	cSG := hdr(head, "S/G", 56)
+	if cBG < 0 || cSG < 0 {
+		cBG, cSG = 58, 59
+	}
+	get := func(r []string, i int) string {
+		if i >= 0 && i < len(r) {
+			return strings.TrimSpace(r[i])
+		}
+		return ""
+	}
+	byEq := map[string]*Unit{}
+	for _, u := range p.Units {
+		if _, ok := byEq[u.Eq]; !ok {
+			byEq[u.Eq] = u
+		}
+	}
+	res := &ctlResult{}
+	for ri := 4; ri < len(all); ri++ {
+		r := all[ri]
+		eq := get(r, cEQ)
+		if eq == "" || eq == "EQ ID" {
+			continue
+		}
+		var notes []string
+		for _, c := range cNote {
+			if n := get(r, c); n != "" {
+				dup := false
+				for _, x := range notes {
+					if x == n {
+						dup = true
+					}
+				}
+				if !dup {
+					notes = append(notes, n)
+				}
+			}
+		}
+		note := strings.Join(notes, "；")
+		note = strings.NewReplacer("\r", "", "\n", " ").Replace(note)
+		pp, ok1 := fnum(get(r, cPipe))
+		tp, ok2 := fnum(get(r, cTest))
+		done := false
+		if ok1 && ok2 {
+			done = pp >= 0.9999 && tp >= 0.9999
+		} else { // 主機台沒有進度（NA）：看其他有進度的群組是否都 100%
+			n, all100 := 0, true
+			for _, g := range grp {
+				a, okA := fnum(get(r, g[0]))
+				b, okB := fnum(get(r, g[1]))
+				if okA && okB {
+					n++
+					if a < 0.9999 || b < 0.9999 {
+						all100 = false
+					}
+					if a < pp || n == 1 {
+						pp, tp = a, b
+					}
+				}
+			}
+			done = n > 0 && all100
+		}
+		if u := byEq[eq]; u != nil { // 排程裡已有：不動；若還在未分配且鎖定，更新進度
+			if u.Prog == "wip" && p.blockOf(u.Key) != nil && p.blockOf(u.Key).Name == "" {
+				u.PipeP, u.TestP = pp, tp
+				if done {
+					u.Prog = "done"
+					res.Updated++
+				}
+			}
+			continue
+		}
+		bg, _ := fnum(get(r, cBG))
+		sg, _ := fnum(get(r, cSG))
+		if bg <= 0 && sg <= 0 {
+			res.Skipped++
+			continue
+		}
+		if strings.Contains(note, "取消施作") {
+			res.Skipped++
+			continue
+		}
+		turn := serialDate(get(r, cTurn))
+		if turn != "" && cutoff != "" && turn < cutoff {
+			res.Skipped++
+			continue
+		}
+		plant := get(r, cPlant)
+		sec := "A3"
+		if strings.HasPrefix(plant, "A1") || strings.HasPrefix(plant, "A2") {
+			sec = "A12"
+		}
+		loc := strings.ReplaceAll(plant, "-", "") + "-" + get(r, cFloor)
+		u := &Unit{Eq: eq, Micap: get(r, cMic), Loc: loc, Turn: turn, Prog: "wip", PipeP: pp, TestP: tp}
+		if done {
+			u.Prog = "done"
+		}
+		if bg > 0 {
+			u.Rows = append(u.Rows, Row{BS: "BG", Pts: bg, Note: note})
+		}
+		if sg > 0 {
+			u.Rows = append(u.Rows, Row{BS: "SG", Pts: sg, Note: note})
+		}
+		key := eq + "|" + u.Micap
+		for i := 2; p.Units[key] != nil; i++ {
+			key = fmt.Sprintf("%s|%s#%d", eq, u.Micap, i)
+		}
+		u.Key = key
+		p.Units[key] = u
+		byEq[eq] = u
+		b := p.ensureBlock(sec, "")
+		b.Order = append(b.Order, key)
+		res.Added++
+		if done {
+			res.Done++
+		} else {
+			res.Wip++
+		}
+	}
+	return res, nil
+}
+
+// ---- 已完成清單：從備註抓交付日與繳交總套 ----
+var (
+	reOrig  = regexp.MustCompile(`原預計繳交日\s*\S+`)
+	reFull  = regexp.MustCompile(`^\s*(\d{4})[/-](\d{1,2})[/-](\d{1,2})`)
+	reShort = regexp.MustCompile(`^\s*(\d{1,2})/(\d{1,2})`)
+)
+
+func noteDate(text string, now time.Time) string {
+	text = reOrig.ReplaceAllString(text, "")
+	best := ""
+	for _, seg := range regexp.MustCompile(`[；;\n]`).Split(text, -1) {
+		d := ""
+		if m := reFull.FindStringSubmatch(seg); m != nil {
+			y, _ := strconv.Atoi(m[1])
+			mo, _ := strconv.Atoi(m[2])
+			dd, _ := strconv.Atoi(m[3])
+			d = fmt.Sprintf("%04d-%02d-%02d", y, mo, dd)
+		} else if m := reShort.FindStringSubmatch(seg); m != nil {
+			mo, _ := strconv.Atoi(m[1])
+			dd, _ := strconv.Atoi(m[2])
+			if mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31 {
+				y := now.Year()
+				if t := time.Date(y, time.Month(mo), dd, 0, 0, 0, 0, time.UTC); t.After(now.AddDate(0, 0, 1)) {
+					y--
+				}
+				d = fmt.Sprintf("%04d-%02d-%02d", y, mo, dd)
+			}
+		}
+		if d > best {
+			best = d
+		}
+	}
+	return best
+}
+
+func noteTo(text string) string {
+	a, b := strings.LastIndex(text, "帆宣"), strings.LastIndex(text, "銳澤")
+	switch {
+	case a < 0 && b < 0:
+		return ""
+	case a > b:
+		return "帆宣"
+	}
+	return "銳澤"
+}
+
+type doneView struct {
+	*Unit
+	ShowDate string `json:"showDate"`
+	ShowTo   string `json:"showTo"`
+}
+
+func (p *Project) doneViews(now time.Time) []doneView {
+	out := []doneView{}
+	limit := now.AddDate(0, -2, 0).Format("2006-01-02")
+	for _, u := range p.Units {
+		if !u.Delivered {
+			continue
+		}
+		var parts []string
+		seen := map[string]bool{}
+		for _, r := range u.Rows {
+			if r.Note != "" && !seen[r.Note] {
+				seen[r.Note] = true
+				parts = append(parts, r.Note)
+			}
+		}
+		for _, l := range u.Logs {
+			parts = append(parts, l.Text)
+		}
+		txt := strings.Join(parts, "；")
+		d, to := noteDate(txt, now), noteTo(txt)
+		if u.GtAt != "" || d == "" { // 走過程式流程、或備註沒有日期：用按下「已交付」填的日期
+			if u.DeliveredDate != "" {
+				d = u.DeliveredDate
+			}
+		}
+		if to == "" || u.GtAt != "" {
+			if u.DeliveredTo != "" {
+				to = u.DeliveredTo
+			}
+		}
+		if d != "" && d < limit {
+			continue
+		}
+		out = append(out, doneView{Unit: u, ShowDate: d, ShowTo: to})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].ShowDate != out[j].ShowDate {
+			return out[i].ShowDate > out[j].ShowDate
+		}
+		return out[i].Key < out[j].Key
+	})
+	return out
+}
+
+// 總套驗證中滿 5 天 → 自動移到已完成
+func (p *Project) autoFinish(now time.Time) bool {
+	ch := false
+	for _, u := range p.Units {
+		if u.Delivered || u.Verify != "gt" || u.GtAt == "" {
+			continue
+		}
+		t, err := time.Parse("2006-01-02", u.GtAt)
+		if err != nil || now.Before(t.AddDate(0, 0, 5)) {
+			continue
+		}
+		if b := p.blockOf(u.Key); b != nil {
+			p.finishUnit(u, b)
+			ch = true
+		}
+	}
+	return ch
+}
+
+// 移出排程，同一個人其他機台日期不提前
+func (p *Project) finishUnit(u *Unit, b *Block) {
+	sc := p.schedule()
+	for _, k := range b.Order {
+		if k == u.Key {
+			continue
+		}
+		x := p.Units[k]
+		if x == nil || x.FixStart != "" {
+			continue
+		}
+		if x.MinStart == "" || x.MinStart < sc[k].Start {
+			x.MinStart = sc[k].Start
+		}
+	}
+	u.Delivered, u.Person, u.Sec = true, b.Name, b.Sec
+	p.removeFromBlocks(u.Key)
+}

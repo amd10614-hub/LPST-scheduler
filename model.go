@@ -68,29 +68,34 @@ type Row struct {
 }
 
 type Unit struct {
-	Key           string `json:"key"`
-	Eq            string `json:"eq"`
-	Micap         string `json:"micap"`
-	Loc           string `json:"loc"`
-	Turn          string `json:"turn"`
-	Due0          string `json:"due0"`
-	Rows          []Row  `json:"rows"`
-	Yellow        bool   `json:"yellow"`
-	Grey          bool   `json:"grey"`
-	Retreat       bool   `json:"retreat"`
-	ISO           string `json:"iso"`
-	ISODue        string `json:"isoDue"`
-	FSROv         string `json:"fsrOv"` // ""＝依名單判定；yes／no＝手動指定
-	MinStart      string `json:"minStart"`
-	FixStart      string `json:"fixStart"`
-	FixEnd        string `json:"fixEnd"`
-	DaysOverride  int    `json:"daysOverride"`
-	Delivered     bool   `json:"delivered"`
-	DeliveredDate string `json:"deliveredDate"`
-	Person        string `json:"person"`
-	Sec           string `json:"sec"`
-	DeliveredTo   string `json:"deliveredTo"`
-	Logs          []Log  `json:"logs"`
+	Key           string  `json:"key"`
+	Eq            string  `json:"eq"`
+	Micap         string  `json:"micap"`
+	Loc           string  `json:"loc"`
+	Turn          string  `json:"turn"`
+	Due0          string  `json:"due0"`
+	Rows          []Row   `json:"rows"`
+	Yellow        bool    `json:"yellow"`
+	Grey          bool    `json:"grey"`
+	Retreat       bool    `json:"retreat"`
+	ISO           string  `json:"iso"`
+	ISODue        string  `json:"isoDue"`
+	FSROv         string  `json:"fsrOv"` // ""＝依名單判定；yes／no＝手動指定
+	MinStart      string  `json:"minStart"`
+	FixStart      string  `json:"fixStart"`
+	FixEnd        string  `json:"fixEnd"`
+	DaysOverride  int     `json:"daysOverride"`
+	Delivered     bool    `json:"delivered"`
+	DeliveredDate string  `json:"deliveredDate"`
+	Person        string  `json:"person"`
+	Sec           string  `json:"sec"`
+	DeliveredTo   string  `json:"deliveredTo"`
+	Logs          []Log   `json:"logs"`
+	Verify        string  `json:"verify"` // ""＝未交付；self＝自主驗證（按「已交付」）；gt＝總套驗證中（按「檢查中」）
+	GtAt          string  `json:"gtAt"`   // 進入總套驗證中的日期，滿 5 天自動移到已完成
+	Prog          string  `json:"prog"`   // 管控表匯入：done＝完工；wip＝未完工（鎖定在未分配）；空白＝一般
+	PipeP         float64 `json:"pipeP"`
+	TestP         float64 `json:"testP"`
 }
 
 type Log struct {

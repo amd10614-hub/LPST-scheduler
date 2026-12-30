@@ -141,6 +141,16 @@ header h1{margin-right:14px!important}
 #menu.on{display:block}
 #menu button{display:block;width:100%;text-align:left;background:none;border:none;color:var(--ink);padding:8px 12px;border-radius:6px}
 #menu button:hover{background:#eef2fb}
+.card.cs{background:#DDEBF7}.card.cq{background:#FCD5B4}
+.chip.s{background:#DDEBF7;border-color:#8fb4d9}.chip.q2{background:#FCD5B4;border-color:#e0a46f}.chip.g{background:#D9D9D9}
+.dOver{background:#FFFF00;color:#000;padding:0 5px;border-radius:3px}.dToday{color:#FF0000}.dWeek{color:#0070C0}
+.card.wip{opacity:.5}.card.wip .eq{color:#555}
+.chip.wp{background:#fde2d4;border-color:#e8a07c;color:#8a3200;font-weight:700}
+#legend{flex:none;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:5px 20px;background:#fff;border-bottom:1px solid var(--line);font-size:12px}
+#legend b{color:var(--mute);font-weight:600;margin-right:2px}
+#legend i{font-style:normal;padding:1px 9px;border-radius:999px;border:1px solid #0002;color:#222}
+body.drop #main::after{content:"放開滑鼠：匯入工程管控表";position:absolute;inset:8px;border:3px dashed #2F5D9E;border-radius:14px;background:#2F5D9E22;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;color:#2F5D9E;z-index:30;pointer-events:none}
+table.t tr.cs td{background:#DDEBF7}table.t tr.cr td{background:#E4D7F5}table.t tr.cy td{background:#FFF2CC}table.t tr.co td{background:#C6EFCE}table.t tr.cf td{background:#F8BBD0}table.t tr.cg td{background:#D9D9D9}
 </style>
 </head>
 <body>
@@ -149,9 +159,10 @@ header h1{margin-right:14px!important}
 <nav id="nav"></nav>
 <span style="flex:1"></span>
 <span class="hint" id="sync" style="color:#aab"></span>
-<button onclick="pwdDlg()">編輯密碼</button>
+
 <span class="menu"><button onclick="toggleMenu(event)">更多 ▾</button>
  <div id="menu">
+  <button onclick="el('ctlfile').click();closeMenu()">匯入工程管控表…</button>
   <button onclick="el('file').click();closeMenu()">匯入 Excel／專案檔</button>
   <button onclick="location.href='/api/export.xlsx';closeMenu()">匯出 Excel</button>
   <button onclick="location.href='/api/project.json';closeMenu()">匯出專案檔</button>
@@ -159,9 +170,11 @@ header h1{margin-right:14px!important}
   <button onclick="closeMenu();doReset()">清空專案</button>
  </div></span>
 <input type="file" id="file" accept=".xlsx,.json" style="display:none" onchange="doImport(this)">
+<input type="file" id="ctlfile" accept=".xlsx" style="display:none" onchange="ctlDlg(this.files[0]);this.value=''">
 <button onclick="quit()">結束程式</button>
 </header>
 <div class="tools" id="tools"></div>
+<div id="legend"></div>
 <div id="main"></div>
 <div id="toast"></div>
 
@@ -204,22 +217,13 @@ async function api(o){
   render();
 }
 async function toggleEdit(){
-  if(!editMode && S.locked){
-    // 已有有效 token 就不再問
-    const t=await fetch('/api/op',{method:'POST',headers:{'X-Token':TOKEN},body:JSON.stringify({op:'noop'})}).then(x=>x.json());
-    if(t.error==='NEEDPWD' && !(await askPwd())) return;
+  if(!editMode){
+    try{
+      const t=await fetch('/api/authcheck',{headers:{'X-Token':TOKEN}}).then(x=>x.json());
+      if(!t.ok && !(await askPwd())) return;
+    }catch(e){ toast('無法連線到程式：'+e); return }
   }
   editMode=!editMode; render();
-}
-function pwdDlg(){
-  const d=el('dlg');
-  d.innerHTML=`<h2>編輯密碼</h2><p class="hint">${S.custom?'目前使用自訂密碼。':'目前是預設密碼 1234，建議改掉。'}密碼存在共用資料檔，所有人共用同一組。</p>
-   <div class="grid" style="grid-template-columns:100px 1fr"><label>目前密碼</label><input type="password" id="pw_o">
-   <label>新密碼</label><input type="password" id="pw_n" placeholder="留空＝改回預設 1234"></div>
-   <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="pw_s">儲存</button></div>`;
-  d.showModal();
-  el('pw_s').onclick=async()=>{const r=await fetch('/api/setpwd',{method:'POST',body:JSON.stringify({old:el('pw_o')?el('pw_o').value:'',new:el('pw_n').value})});const j=await r.json();
-    if(j.error){toast(j.error);return} TOKEN=j.token;S=j.state;d.close();render();toast(S.custom?'密碼已更新':'已改回預設密碼 1234')};
 }
 async function load(){const r=await fetch('/api/state');S=await r.json();render()}
 async function doImport(inp){
@@ -231,6 +235,28 @@ async function doImport(inp){
   if(j.error){toast(j.error);return}
   S=j.state; render(); toast('已匯入：共 '+j.units+' 台（已完成 '+j.delivered+'、未交付 '+(j.units-j.delivered)+'）');
 }
+function ctlDlg(f){
+  if(!f) return; const d=el('dlg'); const cut=localStorage.getItem('cutoff')||'2026-10-01';
+  d.innerHTML=`<h2>匯入工程管控表</h2><p><b>${esc(f.name)}</b></p>
+   <p class="hint">排程裡已有的機台不會更動。其餘有 BG／SG 點數的機台進「未分配」：主機台配管＋測試都 100% ＝完工（可分配），未完工的鎖定。取消施作的不匯入。</p>
+   <div class="grid" style="grid-template-columns:150px 1fr"><label>Turn Over 日期起</label><input type="date" id="ct_d" value="${esc(cut)}"></div>
+   <p class="hint">早於這個日期的機台不匯入（避免把很久以前、早已出圖的機台丟進未分配）；還沒有 Turn Over 日期的會匯入。</p>
+   <div class="foot"><button id="ct_c">取消</button><button class="pri" id="ct_ok">匯入</button></div>`;
+  d.showModal(); el('ct_c').onclick=()=>d.close();
+  el('ct_ok').onclick=async()=>{const cutoff=el('ct_d').value; localStorage.setItem('cutoff',cutoff); d.close(); toast('匯入中，請稍候…');
+    const send=async()=>{const fd=new FormData(); fd.append('file',f); fd.append('cutoff',cutoff);
+      const r=await fetch('/api/ctlimport',{method:'POST',headers:{'X-Token':TOKEN},body:fd}); return r.json()};
+    let j; try{ j=await send(); if(j.error==='NEEDPWD'){ if(!(await askPwd())) return; j=await send(); } }catch(e){toast('匯入失敗：'+e);return}
+    if(j.error){toast(j.error);return}
+    S=j.state; render(); const x=j.res; toast(`已匯入：新增 ${x.Added} 台（完工 ${x.Done}、未完工 ${x.Wip}）；未完工轉完工 ${x.Updated} 台；略過 ${x.Skipped} 台`);
+    if(tab==='done') tab='A12';};
+}
+let dropN=0;
+addEventListener('dragenter',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files')){dropN++;document.body.classList.add('drop')}});
+addEventListener('dragleave',e=>{if(dropN>0&&--dropN===0)document.body.classList.remove('drop')});
+addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
+addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length){e.preventDefault();dropN=0;document.body.classList.remove('drop');const f=e.dataTransfer.files[0];
+  if(/\.xlsx$/i.test(f.name)) ctlDlg(f); else toast('請拖入工程管控表（.xlsx）')}});
 function doReset(){ if(confirm('要清空成空白專案嗎？目前的所有資料會被覆蓋（建議先「匯出專案檔」備份）。')) api({op:'reset'}) }
 async function quit(){ if(confirm('結束排程助手？')){ await fetch('/api/quit'); document.body.innerHTML='<p style="padding:40px;font-size:18px">已結束。</p>'; setTimeout(()=>window.close(),300) } }
 addEventListener('pagehide',()=>navigator.sendBeacon('/api/bye'));
@@ -261,6 +287,8 @@ function dataDlg(){
 function render(){
   if(!S) return;
   syncInfo();
+  el('legend').innerHTML='<b>顏色說明：</b>'+[['自主驗證','#DDEBF7'],['總套驗證中','#FCD5B4'],['退圖','#E4D7F5'],['主辦催圖','#FFF2CC'],['舊機台','#C6EFCE'],['FSR','#F8BBD0'],['職等考機台','#D9D9D9']].map(([n,c])=>`<i style="background:${c}">${n}</i>`).join('')
+    +'<i style="background:#FFFF00">已逾期</i><i style="color:#FF0000;background:#fff">今天到期（紅字）</i><i style="color:#0070C0;background:#fff">本週要交（藍字）</i>';
   document.body.classList.toggle('em',editMode);
   el('nav').innerHTML=[['A12','A1A2'],['A3','A3／A3M2'],['done','已完成（'+S.delivered.length+'）'],['rules','規則說明']]
     .map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('');
@@ -299,7 +327,7 @@ function closeMenu(){el('menu').classList.remove('on')}
 document.addEventListener('click',()=>{const m=el('menu'); if(m) m.classList.remove('on')});
 let drawerOpen=false, editMode=false, markTool='yellow';
 document.addEventListener('click',e=>{
-  if(!editMode) return; const c=e.target.closest('.card'); if(!c||e.target.closest('button,.badge,.isob,a')) return;
+  if(!editMode) return; const c=e.target.closest('.card'); if(!c||c.classList.contains('wip')||e.target.closest('button,.badge,.isob,a')) return;
   api({op:'setMark',key:c.dataset.key,joined:markTool});
 });
 document.addEventListener('contextmenu',e=>{
@@ -329,22 +357,26 @@ function colHtml(b){
 const fmt=x=>Math.round(x*10)/10;
 
 function cardHtml(u,i,b,opts){
-  const cls=u.grey?'cg':u.retreat?'cr':u.yellow?'cy':u.fsr?'cf':(u.old||u.oldColor)?'co':'';
+  const wip=u.prog==='wip';
+  const cls=(u.verify==='self'?'cs':u.verify==='gt'?'cq':u.grey?'cg':u.retreat?'cr':u.yellow?'cy':u.fsr?'cf':(u.old||u.oldColor)?'co':'')+(wip?' wip':'');
   const chips=[u.yellow?'<span class="chip y">主辦催圖</span>':'',u.fsr?'<span class="chip f">FSR</span>':'',u.old?'<span class="chip o">舊機台（不計點）</span>':u.oldColor?'<span class="chip o">舊機台</span>':'',
-    u.retreat?'<span class="chip r">退圖</span>':'',u.grey?'<span class="chip g">灰底</span>':'',].join('');
+    u.retreat?'<span class="chip r">退圖</span>':'',u.grey?'<span class="chip g">職等考機台</span>':'',
+    u.verify==='self'?'<span class="chip s">自主驗證</span>':'',u.verify==='gt'?`<span class="chip q2">總套驗證中 ${gtDays(u)}</span>`:'',
+    wip?`<span class="chip wp">未完工 配管${pc(u.pipeP)}／測試${pc(u.testP)}</span>`:(u.prog==='done'?'<span class="chip o" style="background:#e6f5f1;border-color:#17806F">完工</span>':''),].join('');
   const rows=u.rows.map(r=>`${r.bs} ${fmt(r.pts)} 點`).join('　');
-  const late=u.end&&u.end<today();
+  const dc=dueCls(u.end);
   const pins=[u.fixStart?`固定 ${md(u.fixStart)}~${md(u.fixEnd)}`:'',u.minStart?`最早 ${md(u.minStart)} 開始`:'',u.daysOverride?`工作天 ${u.daysOverride}（手動）`:''].filter(Boolean).join('｜');
-  const delay=u.hasDelay?`主辦催繳 ${md(u.turn14)}，${u.delay>0?`<span class="late">晚 ${u.delay} 天</span>`:`<span class="ok">提早 ${-u.delay} 天</span>`}`:'<span class="hint">無 Turn Over 日期</span>';
+  const t14=(!u.hasDelay&&u.turn)?addDays(u.turn,14):'';
+  const delay=t14?`主辦催繳 ${md(t14)}`:u.hasDelay?`主辦催繳 ${md(u.turn14)}，${u.delay>0?`<span class="late">晚 ${u.delay} 天</span>`:`<span class="ok">提早 ${-u.delay} 天</span>`}`:'<span class="hint">無 Turn Over 日期</span>';
   const note=[...new Set(u.rows.map(r=>r.note).filter(Boolean))].join('；');
   const lg=u.logs||[];
   const isoB=u.iso==='有'?`<span class="isob v" onclick="isoDlg('${esc(u.key)}')" title="有ISO圖（點擊修改）">ISO ✓</span>`
     :u.iso==='無'?`<span class="isob x" onclick="isoDlg('${esc(u.key)}')" title="點擊修改">ISO ✗${u.isoDue?' '+md(u.isoDue)+' 交':' 未定'}</span>`
     :`<span class="isob q" onclick="isoDlg('${esc(u.key)}')">ISO ?</span>`;
   const p2=pgState[u.key]?' p2':'';
-  return `<div class="card ${cls}${p2}" draggable="true" data-key="${esc(u.key)}" ondragstart="dStart(event)" ondragend="dEnd(event)">
+  return `<div class="card ${cls}${p2}" draggable="${wip?'false':'true'}" data-key="${esc(u.key)}" ondragstart="dStart(event)" ondragend="dEnd(event)">
     ${lg.length?`<div class="badge" onclick="showLogs('${esc(u.key)}')" title="點擊查看備註">✎${lg.length>1?lg.length:''}</div>`:''}
-    <div class="due"><b class="${late?'late':''}">${md(u.end)}</b><small>${wd(u.end)}</small></div>
+    <div class="due"><b class="${dc}">${u.end?md(u.end):'—'}</b><small>${wd(u.end)}</small></div>
     <div class="pages"><div class="track">
      <div class="pg">
       <div class="r1"><span class="eq">${esc(u.eq)}</span></div>
@@ -360,10 +392,21 @@ function cardHtml(u,i,b,opts){
       ${pins?`<div class="kv"><span>指定</span><b>${esc(pins)}</b></div>`:''}
       ${note?`<div class="kv"><span>備註</span><b>${esc(note)}</b></div>`:''}
       <div class="ft"><button class="nav" onclick="pgTo('${esc(u.key)}',0)" title="回第一頁">${LEFT}</button>
-       <button onclick="editUnit('${esc(u.key)}')">編輯</button>
-       ${b.name===''?'':`<button onclick="deliver('${esc(u.key)}')" title="已交付：移出排程，其他機台日期不提前">已交付</button>`}</div>
+       ${wip?'<span class="hint">未完工，已鎖定</span>':`<button onclick="editUnit('${esc(u.key)}')">編輯</button>
+       ${b.name===''?'':u.verify==='gt'?`<span class="hint">總套驗證中，${gtLeft(u)}</span>`:u.verify==='self'?`<button onclick="api({op:'check',key:'${esc(u.key)}'})" title="按下後進入總套驗證中，滿 5 天自動移到已完成">檢查中</button>`:`<button onclick="deliver('${esc(u.key)}')" title="已交付：變成自主驗證">已交付</button>`}`}</div>
      </div>
     </div></div></div>`;
+}
+const pc=x=>Math.round((x||0)*100)+'%';
+const addDays=(d,n)=>{const t=new Date(d+'T00:00:00');t.setDate(t.getDate()+n);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')};
+const dayDiff=(a,b)=>Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/864e5);
+const gtDays=u=>u.gtAt?'第 '+(dayDiff(u.gtAt,today())+1)+' 天':'';
+const gtLeft=u=>u.gtAt?`${md(addDays(u.gtAt,5))} 移到已完成`:'';
+function dueCls(end){
+  if(!end) return ''; const t=today();
+  if(end<t) return 'dOver'; if(end===t) return 'dToday';
+  const w=new Date(t+'T00:00:00'); const sun=addDays(t,(7-w.getDay())%7);
+  return end<=sun?'dWeek':'';
 }
 const RIGHT='<svg width="14" height="22" viewBox="0 0 14 22"><polyline points="3,2 11,11 3,20" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="square"/></svg>';
 const LEFT='<svg width="14" height="22" viewBox="0 0 14 22"><polyline points="11,2 3,11 11,20" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="square"/></svg>';
@@ -444,10 +487,11 @@ function showLogs(key){
 }
 
 function renderDone(){
-  el('tools').innerHTML='<span class="hint">已交付的機台（不在排程內）。按「退回排程」可放回該人員最後。</span>';
+  el('tools').innerHTML='<span class="hint">已完成的機台（只列出 2 個月內；不在排程內）。交付日、繳交總套取自備註。按「退圖」會回到排程，變成退圖（紫色）。</span>';
+  const cl=u=>u.grey?'cg':u.retreat?'cr':u.yellow?'cy':u.fsr?'cf':(u.old||u.oldColor)?'co':'';
   el('main').innerHTML='<div class="page"><table class="t"><tr><th>機台EQ</th><th>BG/SG</th><th>點數</th><th>繪圖者</th><th>區域</th><th>位置</th><th>交付日</th><th>繳交總套</th><th>備註</th><th></th></tr>'+
-   S.delivered.map(u=>u.rows.map((r,i)=>`<tr><td>${esc(u.eq)}</td><td>${r.bs}</td><td>${fmt(r.pts)}</td><td>${esc(u.person)}</td><td>${SECN[u.sec]||''}</td><td>${esc(u.loc)}</td><td>${esc(u.deliveredDate)}</td><td>${esc(u.deliveredTo||"")}</td><td>${esc([r.note,...(i===0?(u.logs||[]).map(l=>l.text):[])].filter(Boolean).join("；"))}</td>
-     <td>${i===0?`<button onclick="api({op:'undeliver',key:'${esc(u.key)}'})">退回排程</button>`:''}</td></tr>`).join('')).join('')+'</table></div>';
+   S.delivered.map(u=>u.rows.map((r,i)=>`<tr class="${cl(u)}"><td>${esc(u.eq)}</td><td>${r.bs}</td><td>${fmt(r.pts)}</td><td>${esc(u.person)}</td><td>${SECN[u.sec]||''}</td><td>${esc(u.loc)}</td><td>${esc(u.showDate)}</td><td>${esc(u.showTo||"")}</td><td>${esc([r.note,...(i===0?(u.logs||[]).map(l=>l.text):[])].filter(Boolean).join("；"))}</td>
+     <td>${i===0?`<button onclick="api({op:'undeliver',key:'${esc(u.key)}'})" title="回到排程，變成退圖">退圖</button>`:''}</td></tr>`).join('')).join('')+'</table></div>';
 }
 
 function renderRules(){
@@ -459,9 +503,10 @@ function renderRules(){
   <li><b>工作天：</b>BG、SG 各依點數區間表換算天數，同一台機台的 BG＋SG 合計後無條件進位，同一台的 BG／SG 排在同一段日期。</li>
   <li><b>預計繳交日：</b>＝繪製期間的最後一天。</li>
   <li><b>指定日期：</b>可以設「最早開始日」（不會比它早）或「固定期間」（照指定日期排，後面接續）。也可手動覆寫工作天。</li>
-  <li><b>已交付：</b>按「已交付」後，機台移出排程；同一個人其他機台的日期<b>不會提前</b>（程式會把它們的最早開始日鎖在目前日期）。</li>
+  <li><b>交付流程：</b>按「已交付」→ 變成<b>自主驗證</b>（淡藍）；按「檢查中」→ <b>總套驗證中</b>（淡橘），<b>滿 5 天自動移到已完成</b>。過程中都留在原本頁面。移出後同一個人其他機台的日期<b>不會提前</b>。已完成頁只列出 2 個月內，交付日與繳交總套取自備註。按「退圖」會回到排程並變成退圖（紫）。</li>
+  <li><b>工程管控表：</b>把「后里美光-工程管控表」拖進視窗（或 更多 → 匯入工程管控表）。排程裡已有的機台不動；其餘（有 BG／SG 點數、Turn Over 晚於指定日期）進「未分配」。主機台配管＋測試都 100% ＝完工，可自動分配或拖給人員；未完工的淡化鎖定，不能拖也不能改。</li>
   <li><b>點數：</b>區塊點數＝一般＋FSR（FSR 另列）；舊機台的點數不計。</li>
-  <li><b>顏色：</b>淡黃＝主辦催圖、粉紅＝FSR、淡綠＝舊機台、淡紫＝退圖、灰＝指定標示。</li>
+  <li><b>顏色（依竣工圖說明）：</b>淡藍＝自主驗證、淡橘＝總套驗證中、淡紫＝退圖、淡黃＝主辦催圖、淡綠＝舊機台、粉紅＝FSR、灰＝職等考機台；預計繳交日：亮黃底＝已逾期、紅字＝今天到期、藍字＝本週要交。</li>
   <li><b>新人派工：</b>設有「新人到職日」的人，依到職月數限制單台點數：${c.newbie.map(t=>`未滿 ${t.months} 個月 ${t.max} 點以下`).join('；')}；滿期後不限。拖曳換人或新增機台超過上限時會先提醒（可選擇仍要派）；「自動分配」會直接跳過超過上限的新人。</li>
   <li><b>自動分配：</b>「未分配」的機台，逐台分給「加到最後後最早做完」的人。</li></ol>
   <h3>點數區間表（天數）</h3>
@@ -491,7 +536,7 @@ function deliver(key){
   d.innerHTML=`<h2>已交付：${esc(u.eq)}</h2><div class="grid" style="grid-template-columns:100px 1fr">
    <label>繳交日期</label><input type="date" id="dv_d" value="${today()}">
    <label>繳交總套</label><div><label><input type="radio" name="dv_t" value="銳澤" checked> 銳澤</label>　<label><input type="radio" name="dv_t" value="帆宣"> 帆宣</label></div></div>
-   <div class="hint" style="margin-top:8px">移出排程後，同一個人其他機台的日期不會提前。</div>
+   <div class="hint" style="margin-top:8px">按下後這台變成「自主驗證」，仍留在原本頁面；之後按「檢查中」進入總套驗證。</div>
    <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="dv_ok">確認已交付</button></div>`;
   d.showModal();
   el('dv_ok').onclick=()=>{const date=el('dv_d').value; if(!date){toast('請填繳交日期');return} const to=document.querySelector('input[name=dv_t]:checked').value; d.close(); api({op:'deliver',key,date,to})};
