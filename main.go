@@ -630,14 +630,39 @@ func apply(o op) error {
 			return fmt.Errorf("找不到機台")
 		}
 		u.Verify, u.GtAt = "gt", time.Now().Format("2006-01-02")
-	case "undeliver": // 已完成頁的「退圖」：回到排程，變成退圖（紫色）
+	case "undeliver": // 已完成頁的「退圖」：回到排程，變成退圖（紫色）。BG／SG 可分開退（o.Name＝BG／SG）
 		u := proj.Units[o.Key]
 		if u == nil {
 			return fmt.Errorf("找不到機台")
 		}
 		b := proj.ensureBlock(u.Sec, u.Person)
+		stamp := time.Now().Format("2006-01-02 15:04")
+		if o.Name != "" && len(u.Rows) > 1 {
+			idx := -1
+			for i, r := range u.Rows {
+				if r.BS == o.Name {
+					idx = i
+				}
+			}
+			if idx < 0 {
+				return fmt.Errorf("找不到 %s", o.Name)
+			}
+			c := *u // 退圖的那一段另外成為一台機台，其餘仍留在已完成
+			c.Rows = []Row{u.Rows[idx]}
+			c.Logs = append(append([]Log{}, u.Logs...), Log{At: stamp, Kind: "retreat", Text: time.Now().Format("01/02") + " " + o.Name + " 退圖"})
+			c.Delivered, c.Verify, c.GtAt, c.Retreat = false, "", "", true
+			u.Rows = append(append([]Row{}, u.Rows[:idx]...), u.Rows[idx+1:]...)
+			key := u.Key + "#" + o.Name
+			for i := 2; proj.Units[key] != nil; i++ {
+				key = fmt.Sprintf("%s#%s%d", u.Key, o.Name, i)
+			}
+			c.Key = key
+			proj.Units[key] = &c
+			b.Order = append(b.Order, key)
+			break
+		}
 		u.Delivered, u.Verify, u.GtAt, u.Retreat = false, "", "", true
-		u.Logs = append(u.Logs, Log{At: time.Now().Format("2006-01-02 15:04"), Kind: "retreat", Text: time.Now().Format("01/02") + " 退圖"})
+		u.Logs = append(u.Logs, Log{At: stamp, Kind: "retreat", Text: time.Now().Format("01/02") + " 退圖"})
 		b.Order = append(b.Order, o.Key)
 	case "add":
 		if o.Unit == nil || o.Unit.Eq == "" {

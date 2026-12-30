@@ -554,7 +554,7 @@ function doneRows(){
   const list=S.delivered.filter(u=>!q||u.eq.toLowerCase().includes(q)||String(u.micap||'').toLowerCase().includes(q));
   return `<tr><th>機台EQ</th><th>Micap</th><th>BG/SG</th><th>點數</th><th>繪圖者</th><th>區域</th><th>位置</th><th>交付日</th><th>繳交總套</th><th>備註</th><th></th></tr>`+
    (list.length?list.map(u=>u.rows.map((r,i)=>`<tr class="${cl(u)}"><td>${esc(u.eq)}<button class="cpy" onclick="copyEq('${esc(u.eq)}')" title="複製機台碼">複製</button></td><td>${esc(u.micap)}</td><td>${r.bs}</td><td>${fmt(r.pts)}</td><td>${esc(u.person)}</td><td>${SECN[u.sec]||''}</td><td>${esc(u.loc)}</td><td>${esc(u.showDate)}</td><td>${esc(u.showTo||"")}</td><td>${esc([r.note,...(i===0?(u.logs||[]).map(l=>l.text):[])].filter(Boolean).join("；"))}</td>
-     <td>${i===0?`<button onclick="api({op:'undeliver',key:'${esc(u.key)}'})" title="回到排程，變成退圖">退圖</button>`:''}</td></tr>`).join('')).join(''):'<tr><td colspan="11" class="hint">沒有符合的機台</td></tr>');
+     <td><button onclick="api({op:'undeliver',key:'${esc(u.key)}',name:'${u.rows.length>1?r.bs:''}'})" title="${r.bs} 回到排程，變成退圖">${u.rows.length>1?r.bs+' ':''}退圖</button></td></tr>`).join('')).join(''):'<tr><td colspan="11" class="hint">沒有符合的機台</td></tr>');
 }
 function renderDone(){
   const keep=document.activeElement&&document.activeElement.id==='dq';
