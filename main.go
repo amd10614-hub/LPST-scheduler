@@ -153,6 +153,11 @@ func refresh() bool {
 	var lastE error
 	for i := 0; i < 3; i++ {
 		p, err := loadProject(savePath)
+		if err == nil && p.Units != nil && myVersion() != "0" && verGreater(p.MinApp, myVersion()) {
+			// 資料檔已被較新版程式升級，舊版不能改（避免把新欄位洗掉）：唯讀並提示更新
+			lastE = fmt.Errorf("資料檔已升級，需要 v%s 以上的程式才能使用，請點上方版本號更新", p.MinApp)
+			break
+		}
 		if err == nil && p.Units != nil {
 			ensurePools(p)
 			proj = p
@@ -223,9 +228,15 @@ func backupDaily() {
 	}
 }
 
+// 資料格式需要的最低程式版本；之後若改了舊版看不懂的欄位，就把它調高，較舊的程式會自動變成唯讀並提示更新
+const schemaMin = "1.12"
+
 func save() error {
 	if savePath == "" || proj == nil {
 		return nil
+	}
+	if verGreater(schemaMin, proj.MinApp) {
+		proj.MinApp = schemaMin
 	}
 	host, _ := os.Hostname()
 	proj.UpdatedAt, proj.UpdatedBy = time.Now().Format("2006-01-02 15:04:05"), host
@@ -861,7 +872,10 @@ func main() {
 			}
 			time.Sleep(500 * time.Millisecond)
 		}
-		if err == nil && p != nil && p.Units != nil {
+		if err == nil && p != nil && p.Units != nil && myVersion() != "0" && verGreater(p.MinApp, myVersion()) {
+			loadErr = fmt.Sprintf("資料檔已升級，需要 v%s 以上的程式才能使用，請點上方版本號更新", p.MinApp)
+			proj = loadDefault()
+		} else if err == nil && p != nil && p.Units != nil {
 			ensurePools(p)
 			proj = p
 		} else {

@@ -132,6 +132,7 @@ type Project struct {
 	Seq       int              `json:"seq"`
 	UpdatedAt string           `json:"updatedAt"`
 	Requests  []Request        `json:"requests"`
+	MinApp    string           `json:"minApp"`
 	Notices   []Notice         `json:"notices"` // 狀態變更通知（一般模式按「已交付」產生，編輯者在左側複製）
 	PwdSalt   string           `json:"pwdSalt"`
 	PwdHash   string           `json:"pwdHash"`
