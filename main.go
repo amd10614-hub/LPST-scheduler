@@ -35,6 +35,7 @@ var (
 	lastPing  = time.Now()
 	pinged    bool
 	byeAt     time.Time
+	loadErr   string
 )
 
 func ensurePools(p *Project) {
@@ -130,18 +131,25 @@ func refresh() bool {
 	if err != nil {
 		return false
 	}
-	if st.ModTime().Equal(lastMod) && st.Size() == lastSize {
+	if loadErr == "" && st.ModTime().Equal(lastMod) && st.Size() == lastSize {
 		return false
 	}
+	var lastE error
 	for i := 0; i < 3; i++ {
-		if p, err := loadProject(savePath); err == nil && p.Units != nil {
+		p, err := loadProject(savePath)
+		if err == nil && p.Units != nil {
 			ensurePools(p)
 			proj = p
 			undoStack = nil
 			lastMod, lastSize = st.ModTime(), st.Size()
+			loadErr = ""
 			return true
 		}
+		lastE = err
 		time.Sleep(200 * time.Millisecond)
+	}
+	if lastE != nil {
+		loadErr = lastE.Error()
 	}
 	return false
 }
@@ -178,6 +186,27 @@ func lockShared() func() {
 	return func() {}
 }
 
+// 每天第一次存檔前，把現有的檔案備份到「備份」資料夾（保留 14 份），避免被覆蓋後找不回來
+func backupDaily() {
+	if _, err := os.Stat(savePath); err != nil {
+		return
+	}
+	dir := filepath.Join(filepath.Dir(savePath), "備份")
+	dst := filepath.Join(dir, "排程資料_"+time.Now().Format("20060102")+".xlsx")
+	if _, err := os.Stat(dst); err == nil {
+		return
+	}
+	os.MkdirAll(dir, 0755)
+	if b, err := os.ReadFile(savePath); err == nil && len(b) > 0 {
+		os.WriteFile(dst, b, 0644)
+	}
+	if es, err := os.ReadDir(dir); err == nil && len(es) > 14 {
+		for _, e := range es[:len(es)-14] {
+			os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
+}
+
 func save() error {
 	if savePath == "" || proj == nil {
 		return nil
@@ -196,6 +225,7 @@ func save() error {
 		statMark()
 		return nil
 	}
+	backupDaily()
 	tmp := filepath.Join(filepath.Dir(savePath), "~排程暫存.xlsx")
 	if err := proj.exportXlsx(tmp); err != nil {
 		os.Remove(tmp)
@@ -274,7 +304,7 @@ func buildState() map[string]interface{} {
 		}
 	}
 	sort.Slice(del, func(i, j int) bool { return del[i].Key < del[j].Key })
-	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "version": myVersion(), "locked": true, "custom": proj.PwdHash != "", "requests": proj.Requests}
+	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "version": myVersion(), "loadErr": loadErr, "locked": true, "custom": proj.PwdHash != "", "requests": proj.Requests}
 }
 
 type op struct {
@@ -760,13 +790,33 @@ func main() {
 			proj = p
 			save()
 		}
-	} else if p, err := loadProject(savePath); err == nil && p.Units != nil {
-		ensurePools(p)
-		proj = p
+	} else {
+		var p *Project
+		var err error
+		for i := 0; i < 4; i++ {
+			if p, err = loadProject(savePath); err == nil && p.Units != nil {
+				break
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+		if err == nil && p != nil && p.Units != nil {
+			ensurePools(p)
+			proj = p
+		} else {
+			// 檔案存在但讀不進來（例如正被 Excel 開著）：絕不覆蓋它，先以唯讀狀態啟動，之後自動重試
+			if err != nil {
+				loadErr = err.Error()
+			} else {
+				loadErr = "檔案內容不是排程助手的資料"
+			}
+			proj = loadDefault()
+		}
 	}
 	if proj == nil {
 		proj = loadDefault()
-		save()
+		if loadErr == "" {
+			save()
+		}
 	}
 	statMark()
 
@@ -792,6 +842,10 @@ func main() {
 		unlock := lockShared()
 		defer unlock()
 		refresh()
+		if loadErr != "" {
+			jsonOut(w, map[string]interface{}{"error": "資料檔讀取失敗，目前無法修改：" + loadErr + "（請確認檔案沒有被 Excel 開著，程式會自動重試）", "state": buildState()})
+			return
+		}
 		if o.Op != "request" && !authOK(r) {
 			jsonOut(w, map[string]interface{}{"error": "NEEDPWD", "state": buildState()})
 			return
@@ -986,10 +1040,26 @@ func main() {
 		}
 		unlock := lockShared()
 		defer unlock()
+		if len(np.Units) == 0 {
+			jsonOut(w, map[string]interface{}{"error": "匯入的檔案裡沒有任何機台資料"})
+			return
+		}
 		np.PwdSalt, np.PwdHash = proj.PwdSalt, proj.PwdHash
+		old := proj
 		proj = np
-		save()
-		jsonOut(w, map[string]interface{}{"state": buildState()})
+		if err := save(); err != nil {
+			proj = old
+			jsonOut(w, map[string]interface{}{"error": err.Error()})
+			return
+		}
+		loadErr = ""
+		nd := 0
+		for _, u := range np.Units {
+			if u.Delivered {
+				nd++
+			}
+		}
+		jsonOut(w, map[string]interface{}{"state": buildState(), "units": len(np.Units), "delivered": nd})
 	})
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
