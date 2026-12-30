@@ -308,6 +308,17 @@ func buildState() map[string]interface{} {
 	sc := proj.schedule()
 	bv := []blockView{}
 	for _, b := range proj.Blocks {
+		if b.Name == "" { // 未分配：完工的放最上面，未完工（鎖定）的在後
+			var d, w []string
+			for _, k := range b.Order {
+				if u := proj.Units[k]; u != nil && u.Prog == "wip" {
+					w = append(w, k)
+				} else {
+					d = append(d, k)
+				}
+			}
+			b.Order = append(d, w...)
+		}
 		v := blockView{Sec: b.Sec, Name: b.Name, Start: b.Start, Joined: b.Joined, Units: []unitView{}}
 		v.Limit, v.Month = proj.Config.newbieMax(b.Joined, time.Now())
 		v.N, v.Gen, v.Fsr, v.Old = proj.blockStats(b)
@@ -855,7 +866,16 @@ func apply(o op) error {
 		}
 	case "config":
 		if o.Config != nil {
+			old := proj.Config
 			proj.Config = *o.Config
+			if proj.Config.StartDate == "" { // 留白＝接續原有排程（沿用先前的起始日）
+				proj.Config.BaseStart = old.StartDate
+				if proj.Config.BaseStart == "" {
+					proj.Config.BaseStart = old.BaseStart
+				}
+			} else {
+				proj.Config.BaseStart = ""
+			}
 		}
 	case "reset":
 		proj = loadDefault()

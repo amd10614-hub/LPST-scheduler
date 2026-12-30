@@ -15,6 +15,7 @@ type Band struct {
 
 type Config struct {
 	StartDate    string   `json:"startDate"`
+	BaseStart    string   `json:"baseStart"` // 起始日留白時，接續原有排程所用的基準日
 	Holidays     []string `json:"holidays"`
 	Table        []Band   `json:"table"`
 	FSRList      []string `json:"fsrList"`
@@ -288,6 +289,9 @@ func (p *Project) blockStart(b *Block) time.Time {
 		return t
 	}
 	t, ok := pd(p.Config.StartDate)
+	if !ok {
+		t, ok = pd(p.Config.BaseStart)
+	}
 	if !ok {
 		t = time.Now()
 	}

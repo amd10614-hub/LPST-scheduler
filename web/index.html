@@ -597,7 +597,7 @@ function renderRules(){
   el('tools').innerHTML='';
   el('main').innerHTML=`<div class="page rules"><h2>目前採用的排程規則</h2><ol>
   <li><b>排順序：</b>每人的「繪製期間」依主辦催繳日（Turn Over＋${c.turnDays} 天）由早到晚排；尚無 Turn Over 的依原預計繳交日接在後面。FSR（需求單）與舊機台排在一般機台之後。你手動調的順序優先（按「自動排序」才會重排）。</li>
-  <li><b>起算：</b>每人從排程起始日（目前 ${c.startDate}）起連續排，不留空檔；扣掉週末和下列假日。</li>
+  <li><b>起算：</b>每人從排程起始日（${c.startDate?"目前 "+c.startDate:"未設定，接續原有排程"}）起連續排，不留空檔；扣掉週末和下列假日。</li>
   <li><b>工作天：</b>BG、SG 各依點數區間表換算天數，同一台機台的 BG＋SG 合計後無條件進位，同一台的 BG／SG 排在同一段日期。</li>
   <li><b>預計繳交日：</b>＝繪製期間的最後一天。</li>
   <li><b>指定日期：</b>可以設「最早開始日」（不會比它早）或「固定期間」（照指定日期排，後面接續）。也可手動覆寫工作天。</li>
@@ -711,7 +711,7 @@ function removeUnit(key){ if(confirm('確定刪除這台機台？（若是已交
 function openSettings(){
   const c=S.config, d=el('dlg');
   d.innerHTML=`<h2>設定</h2><div class="grid">
-   <label>排程起始日</label><input type="date" id="c_start" value="${esc(c.startDate)}">
+   <label>排程起始日</label><div><input type="date" id="c_start" value="${esc(c.startDate)}"><div class="hint" style="margin-top:3px">不設定（清空）＝接續原有排程，已排好的日期不變</div></div>
    <label>主辦催繳＝Turn Over＋</label><input type="number" id="c_turn" value="${c.turnDays}"><label>假日（每行一天）</label><textarea id="c_hol" rows="6">${esc(c.holidays.join('\n'))}</textarea>
    <label>點數區間表<br><span class="hint">每行：點數,BG天,SG天</span></label><textarea id="c_tab" rows="6">${esc(c.table.map(b=>[b.min,b.bg,b.sg].join(',')).join('\n'))}</textarea>
    <label>新人派工上限<br><span class="hint">每行：未滿幾個月,單台點數上限</span></label><textarea id="c_nb" rows="3">${esc((c.newbie||[]).map(t=>t.months+','+t.max).join('\n'))}</textarea>
