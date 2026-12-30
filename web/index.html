@@ -143,6 +143,7 @@ header h1{margin-right:14px!important}
 #menu button:hover{background:#eef2fb}
 .card.cs{background:#DDEBF7}.card.cq{background:#FCD5B4}
 .chip.s{background:#DDEBF7;border-color:#8fb4d9}.chip.q2{background:#FCD5B4;border-color:#e0a46f}.chip.g{background:#D9D9D9}
+.due.sm b{font-size:16px;font-weight:700}.due.sm small{margin:0 0 2px}
 .dOver{background:#FFFF00;color:#000;padding:0 5px;border-radius:3px}.dToday{color:#FF0000}.dWeek{color:#0070C0}
 .card.wip{opacity:.5}.card.wip .eq{color:#555}
 .chip.wp{background:#fde2d4;border-color:#e8a07c;color:#8a3200;font-weight:700}
@@ -373,8 +374,10 @@ function cardHtml(u,i,b,opts){
     u.retreat?'<span class="chip r">退圖</span>':'',u.grey?'<span class="chip g">職等考機台</span>':'',
     u.verify==='self'?'<span class="chip s">自主驗證</span>':'',u.verify==='gt'?`<span class="chip q2">總套驗證中 ${gtDays(u)}</span>`:'',
     wip?`<span class="chip wp">未完工 配管${pc(u.pipeP)}／測試${pc(u.testP)}</span>`:(u.prog==='done'?'<span class="chip o" style="background:#e6f5f1;border-color:#17806F">完工</span>':''),].join('');
+  const vchip=u.verify==='self'?'<span class="chip s">自主驗證</span>':u.verify==='gt'?`<span class="chip q2">總套驗證中 ${gtDays(u)}</span>`:'';
+  const otherChips=chips.replace(vchip,'');
   const rows=u.rows.map(r=>`${r.bs} ${fmt(r.pts)} 點`).join('　');
-  const dc=dueCls(u.end);
+  const ver=!!u.verify; const dc=ver?'':dueCls(u.end);
   const pins=[u.fixStart?`固定 ${md(u.fixStart)}~${md(u.fixEnd)}`:'',u.minStart?`最早 ${md(u.minStart)} 開始`:'',u.daysOverride?`工作天 ${u.daysOverride}（手動）`:''].filter(Boolean).join('｜');
   const t14=(!u.hasDelay&&u.turn)?addDays(u.turn,14):'';
   const delay=t14?`主辦催繳 ${md(t14)}`:u.hasDelay?`主辦催繳 ${md(u.turn14)}，${u.delay>0?`<span class="late">晚 ${u.delay} 天</span>`:`<span class="ok">提早 ${-u.delay} 天</span>`}`:'<span class="hint">無 Turn Over 日期</span>';
@@ -386,16 +389,19 @@ function cardHtml(u,i,b,opts){
   const p2=pgState[u.key]?' p2':'';
   return `<div class="card ${cls}${p2}" draggable="${wip?'false':'true'}" data-key="${esc(u.key)}" ondragstart="dStart(event)" ondragend="dEnd(event)">
     ${lg.length?`<div class="badge" onclick="showLogs('${esc(u.key)}')" title="點擊查看備註">✎${lg.length>1?lg.length:''}</div>`:''}
-    <div class="due"><b class="${dc}">${u.end?md(u.end):'—'}</b><small>${wd(u.end)}</small></div>
+    ${ver?`<div class="due sm"><small>繳交日</small><b>${u.deliveredDate?md(u.deliveredDate):'—'}</b></div>`:`<div class="due"><b class="${dc}">${u.end?md(u.end):'—'}</b><small>${wd(u.end)}</small></div>`}
     <div class="pages"><div class="track">
      <div class="pg">
       <div class="r1"><span class="eq">${esc(u.eq)}</span></div>
-      <div class="pts">${rows}<span class="tot">共 ${fmt(u.totalPts)} 點</span></div>
-      ${chips?`<div class="chips">${chips}</div>`:''}
-      <div class="ft">${isoB}<span class="dl">${delay}</span><span class="sp"></span><button class="nav" onclick="pgTo('${esc(u.key)}',1)" title="看更多">${RIGHT}</button></div>
+      ${ver?`<div class="chips">${vchip}</div>`:`<div class="pts">${rows}<span class="tot">共 ${fmt(u.totalPts)} 點</span></div>
+      ${chips?`<div class="chips">${chips}</div>`:''}`}
+      <div class="ft">${ver?'':isoB+`<span class="dl">${delay}</span>`}<span class="sp"></span><button class="nav" onclick="pgTo('${esc(u.key)}',1)" title="看更多">${RIGHT}</button></div>
      </div>
      <div class="pg">
       <div class="r1"><span class="eq">${esc(u.eq)}</span></div>
+      ${ver?`<div class="pts">${rows}<span class="tot">共 ${fmt(u.totalPts)} 點</span></div>
+      ${otherChips?`<div class="chips">${otherChips}</div>`:''}
+      <div class="ft" style="border:none;padding:0">${isoB}<span class="dl">${delay}</span></div>`:''}
       <div class="kv"><span>繪製期間</span><b>${md(u.start)} ~ ${md(u.end)}（${u.days} 天）</b></div>
       ${u.micap?`<div class="kv"><span>Micap</span><b>${esc(u.micap)}</b></div>`:''}
       ${u.loc?`<div class="kv"><span>位置</span><b>${esc(u.loc)}</b></div>`:''}
