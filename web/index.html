@@ -54,6 +54,9 @@ body.em .card{cursor:grab}
 body.em #drawer{bottom:72px}
 body.em #reqp{bottom:72px}
 body.em #ladd .edge{display:none}
+#ladd .hintp{display:none}body.em #ladd .hintp{display:flex}
+#ladd .hintp{position:absolute;left:1px;top:50%;transform:translateY(-50%);width:16px;height:48px;border-radius:0 8px 8px 0;background:#B4410A22;color:#B4410A;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center}
+body.em #ladd.hov .hintp{display:none}
 #fab{position:fixed;right:18px;bottom:14px;z-index:20;display:flex;gap:8px}#fab button{box-shadow:0 2px 8px #0004;padding:8px 14px;font-weight:700}#fab .aab2{background:#fff;color:#8A3200;border:1px solid #B4410A}
 #drawer .pinbar{position:sticky;top:0;z-index:4;background:#fff8ee}
 #drawer .aab2{bottom:58px!important;background:#fff;color:#8A3200;border:1px solid #B4410A}
@@ -372,10 +375,10 @@ function render(){
   if(!editMode) el('legend').style.display='none';
   const people=bl.filter(b=>b.name!=='');
   const _sv=saveScroll();
-  el('main').innerHTML=(editMode?(npClosed?'':reqPanel())+`<div id="rtab" style="left:${npClosed?0:NPW}px" onclick="toggleNp()" title="點一下展開／收起通知欄">通知</div><div id="rsz" style="left:${EW()}px;${npClosed?'display:none':''}" title="拖曳調整寬度，雙擊恢復預設" onmousedown="rszStart(event)" ondblclick="setNpw(310)"></div>`:'')+`<div id="ladd" style="left:${editMode?EW2():0}px" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)"><div class="edge"></div><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw" style="--base:${editMode?EW2():0}px"><div class="board">`+people.map(colHtml).join('')+'</div></div>'+
+  el('main').innerHTML=(editMode?(npClosed?'':reqPanel())+`<div id="rtab" style="left:${npClosed?0:NPW}px" onclick="toggleNp()" title="點一下展開／收起通知欄">通知</div><div id="rsz" style="left:${EW()}px;${npClosed?'display:none':''}" title="拖曳調整寬度，雙擊恢復預設" onmousedown="rszStart(event)" ondblclick="setNpw(310)"></div>`:'')+`<div id="ladd" style="left:${editMode?EW2():0}px" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)"><div class="edge"></div><div class="hintp" title="滑到這裡新增人員">＋</div><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw" style="--base:${editMode?EW2():0}px"><div class="board">`+people.map(colHtml).join('')+'</div></div>'+
    `<div id="drawer" class="${drawerOpen?'open':''}" ondragenter="this.classList.add('open')">
      <div class="tab" onclick="toggleDrawer()" title="點一下展開／收起">未分配 ${pool?pool.units.length:0}</div>
-     <div class="inner"><div class="pinbar"><button class="pinb ${pinned?'on':''}" onclick="togglePin()" title="${pinned?'取消釘住':'釘住'}">📌</button></div>${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div></div>`;
+     <div class="inner">${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div></div>`;
   if(editMode) el('main').insertAdjacentHTML('beforeend',FAB(tab));
   applyZoom(); restoreScroll(_sv);
   const rp=el('reqp'); if(rp) rp.style.top=el('main').getBoundingClientRect().top+'px';
