@@ -16,7 +16,7 @@ const fsrSheet = "美光FSR"
 
 // 工程管控表 → 未分配。回傳 (新增台數, 其中完工, 其中未完工, 更新進度台數)
 type ctlResult struct {
-	Added, Done, Wip, Updated, Skipped, TurnUpd, Resorted, Dolls int
+	Added, Done, Wip, Updated, Skipped, TurnUpd, Resorted, Dolls, Purged int
 }
 
 func serialDate(s string) string {
@@ -178,6 +178,14 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 	if cBG < 0 || cSG < 0 {
 		cBG, cSG = 58, 59
 	}
+	// Turn Over 是 NA 時，用這列其他日期欄（會勘日、預完日期、實際完工日期、Move In、TURN ON）裡最晚的一天判斷是不是舊機台
+	var cDates []int
+	for i, c := range head[3] {
+		c = strings.ReplaceAll(strings.ReplaceAll(c, " ", ""), "\n", "")
+		if strings.Contains(c, "會勘日") || strings.Contains(c, "預完日期") || strings.Contains(c, "實際完工日期") || strings.Contains(c, "MoveIn") || strings.Contains(c, "TURNON") {
+			cDates = append(cDates, i)
+		}
+	}
 	get := func(r []string, i int) string {
 		if i >= 0 && i < len(r) {
 			return strings.TrimSpace(r[i])
@@ -191,6 +199,17 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 		}
 	}
 	fsrT := fsrTurns(f)
+	latest := func(r []string) string {
+		m := ""
+		for _, c := range cDates {
+			if c < len(r) {
+				if d := serialDate(r[c]); d > m {
+					m = d
+				}
+			}
+		}
+		return m
+	}
 	res := &ctlResult{}
 	changed := map[*Block]bool{}
 	pickTurn := func(u *Unit, ctlT string) string {
@@ -280,6 +299,23 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 		if !have { // 管控表沒有進度資料（NA）：記成 -1，畫面顯示「無進度資料」
 			pp, tp = -1, -1
 		}
+		if u := byEq[eq]; u != nil && cutoff != "" && u.Turn == "" && !u.Delivered { // 未分配、沒有 Turn Over 的舊機台：依其他日期判斷，太舊就移出
+			if b := p.blockOf(u.Key); b != nil && b.Name == "" {
+				if d := latest(r); d != "" && d < cutoff {
+					var no []string
+					for _, x := range b.Order {
+						if x != u.Key {
+							no = append(no, x)
+						}
+					}
+					b.Order = no
+					delete(p.Units, u.Key)
+					delete(byEq, eq)
+					res.Purged++
+					continue
+				}
+			}
+		}
 		if u := byEq[eq]; u != nil { // 排程裡已有：順序不動，只依機台碼更新 Turn Over；若還在未分配且鎖定，更新進度
 			if t := pickTurn(u, serialDate(get(r, cTurn))); t != "" && t != u.Turn && !u.Delivered {
 				u.Turn = t
@@ -311,6 +347,12 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 		if turn != "" && cutoff != "" && turn < cutoff {
 			res.Skipped++
 			continue
+		}
+		if turn == "" && cutoff != "" {
+			if d := latest(r); d != "" && d < cutoff { // 沒有 Turn Over，其他日期也都早於起日
+				res.Skipped++
+				continue
+			}
 		}
 		plant := get(r, cPlant)
 		sec := "A3"
