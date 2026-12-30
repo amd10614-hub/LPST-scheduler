@@ -1240,6 +1240,7 @@ func main() {
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s", urlEnc("排程專案-"+time.Now().Format("20060102")+".json")))
 		w.Write(b)
 	})
+	mux.HandleFunc("/api/export.pptx", handlePptx)
 	mux.HandleFunc("/api/sniff", func(w http.ResponseWriter, r *http.Request) { // 判斷拖入的是工程管控表還是專案檔
 		r.ParseMultipartForm(256 << 20)
 		file, hdr, err := r.FormFile("file")

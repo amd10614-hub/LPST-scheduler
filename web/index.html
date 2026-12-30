@@ -239,7 +239,7 @@ async function toggleEdit(){
       if(!t.ok && !(await askPwd())) return;
     }catch(e){ toast('無法連線到程式：'+e); return }
   }
-  editMode=!editMode; render();
+  editMode=!editMode; markTool=null; render();
 }
 async function load(){const r=await fetch('/api/state');S=await r.json();render()}
 async function doImportFile(f){
@@ -344,7 +344,7 @@ function render(){
     <button onclick="api({op:'autoAssign',sec:'${tab}'})" title="把「未分配」的機台逐台分給最早做完的人">自動分配未分配機台</button>
     <span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="把工程管控表（.xlsx）拖到這裡，或點一下選檔">📥 拖入工程管控表</span>
     <button onclick="openSettings()">設定</button>
-    <span class="hint">選一個狀態，再點字卡套用；右鍵＝恢復無狀態；拖曳字卡＝換人／改順序</span></div>`:`<span class="sp"></span>
+    <span class="hint">選一個狀態，再點字卡套用；右鍵＝取消選擇；「清除狀態」可把字卡恢復成無狀態；拖曳字卡＝換人／改順序</span></div>`:`<span class="sp"></span>
     ${zoomCtl()}
     <span class="hint">共 ${bl.reduce((a,b)=>a+b.units.length,0)} 台（未交付）｜今天 ${today()}</span>`);
   const people=bl.filter(b=>b.name!=='');
@@ -361,20 +361,17 @@ function togglePin(){pinned=!pinned;localStorage.setItem('pin',pinned?'1':'0');r
 function zoom(d){Z=Math.min(1.6,Math.max(.5,Math.round((Z+d/100)*10)/10));localStorage.setItem('z',Z);render()}
 function applyZoom(){const m=el('main'); if(!m) return; m.style.setProperty('--z',Z); m.style.setProperty('--bh',Math.max(200,(m.clientHeight-17)/Z-34)+'px')}
 window.addEventListener('resize',applyZoom);
-function exportPdf(){toast('PDF 匯出準備中')}
-function exportPpt(){toast('PPT 匯出準備中')}
 function toggleMenu(e){e.stopPropagation();el('menu').classList.toggle('on')}
 function closeMenu(){el('menu').classList.remove('on')}
 document.addEventListener('click',()=>{const m=el('menu'); if(m) m.classList.remove('on')});
-let drawerOpen=false, editMode=false, markTool='yellow';
-const MARKS=[['self','自主驗證','#DDEBF7'],['gt','總套驗證中','#FCD5B4'],['retreat','退圖','#E4D7F5'],['yellow','主辦催圖','#FFF2CC'],['old','舊機台','#C6EFCE'],['fsr','FSR','#F8BBD0'],['grey','職等考機台','#D9D9D9']];
+let drawerOpen=false, editMode=false, markTool=null;
+const MARKS=[['none','清除狀態','#FFFFFF'],['self','自主驗證','#DDEBF7'],['gt','總套驗證中','#FCD5B4'],['retreat','退圖','#E4D7F5'],['yellow','主辦催圖','#FFF2CC'],['old','舊機台','#C6EFCE'],['fsr','FSR','#F8BBD0'],['grey','職等考機台','#D9D9D9']];
 document.addEventListener('click',e=>{
-  if(!editMode) return; const c=e.target.closest('.card'); if(!c||c.classList.contains('wip')||e.target.closest('button,.badge,.isob,a')) return;
+  if(!editMode||!markTool) return; const c=e.target.closest('.card'); if(!c||c.classList.contains('wip')||e.target.closest('button,.badge,.isob,a')) return;
   if(markTool==='lock') api({op:'lock',key:c.dataset.key,joined:'toggle'}); else api({op:'setMark',key:c.dataset.key,joined:markTool});
 });
 document.addEventListener('contextmenu',e=>{
-  if(!editMode) return; const c=e.target.closest('.card'); if(!c) return;
-  e.preventDefault(); api({op:'setMark',key:c.dataset.key,joined:'none'});
+  if(!editMode) return; e.preventDefault(); if(markTool){markTool=null; render(); toast('已取消選擇，點字卡不會改動狀態')}
 });
 const pgState={};
 
@@ -671,7 +668,7 @@ function editUnit(key,target){
    <label>SG 點數</label><div class="row2"><input type="number" id="f_sg" value="${sg?sg.pts:''}" step="0.5"><input type="text" id="f_sgn" placeholder="SG 備註" value="${esc(sg?sg.note:'')}"></div>
    <label>Turn Over 日期</label><input type="date" id="f_turn" value="${esc(u.turn)}">
    <label>原預計繳交日</label><input type="date" id="f_due0" value="${esc(u.due0)}">
-   <label>狀態</label><div style="display:flex;flex-wrap:wrap;gap:4px 14px">${[['','無狀態'],...MARKS.map(([k,n])=>[k,n])].map(([k,n])=>`<label><input type="radio" name="f_mk" value="${k}" ${curMark(u)===k?'checked':''}> ${n}</label>`).join('')}</div>
+   <label>狀態</label><div style="display:flex;flex-wrap:wrap;gap:4px 14px">${[['','無狀態'],...MARKS.filter(m=>m[0]!=="none").map(([k,n])=>[k,n])].map(([k,n])=>`<label><input type="radio" name="f_mk" value="${k}" ${curMark(u)===k?'checked':''}> ${n}</label>`).join('')}</div>
    <label>有無ISO圖</label><select id="f_iso"><option value="">待確認</option><option value="有" ${u.iso==='有'?'selected':''}>有</option><option value="無" ${u.iso==='無'?'selected':''}>無</option></select>
    <label>最早開始日</label><input type="date" id="f_min" value="${esc(u.minStart)}">
    <label>固定期間</label><div class="row2"><input type="date" id="f_fs" value="${esc(u.fixStart)}"><input type="date" id="f_fe" value="${esc(u.fixEnd)}"></div>
@@ -717,6 +714,146 @@ function openSettings(){
   };
 }
 load();
+// ================= 匯出 PDF／PPT：同一份版面（deck）兩種輸出 =================
+const DW=13.333, DH=7.5;
+const STATUS_FILL={self:'#DDEBF7',gt:'#FCD5B4',retreat:'#E4D7F5',yellow:'#FFF2CC',old:'#C6EFCE',fsr:'#F8BBD0',grey:'#D9D9D9'};
+const STATUS_TXT={self:'自主驗證',gt:'總套驗證中',retreat:'退圖',yellow:'主辦催圖',old:'舊機台',fsr:'FSR',grey:'職等考機台'};
+const wlen=s=>[...String(s)].reduce((a,c)=>a+(c.charCodeAt(0)>255?1:.55),0);
+function clip(s,n){s=String(s==null?'':s).replace(/\s+/g,' ').trim(); if(wlen(s)<=n) return s; let o='',w=0; for(const c of s){w+=c.charCodeAt(0)>255?1:.55; if(w>n-1) break; o+=c} return o+'…'}
+const ymd=d=>d?d.replace(/-/g,'/'):'';
+function statusOf(u){return u.verify==='self'?'self':u.verify==='gt'?'gt':u.grey?'grey':u.retreat?'retreat':u.yellow?'yellow':u.fsr?'fsr':(u.old||u.oldColor)?'old':''}
+function noteOf(u){const n=[...new Set(u.rows.map(r=>r.note).filter(Boolean))]; const lg=(u.logs||[]).map(l=>l.text); return [u.locked?'【鎖定】':'',...n,...lg.slice(-1)].filter(Boolean).join('；')}
+function isoTxt(u){return u.iso==='有'?'有':u.iso==='無'?'無'+(u.isoDue?' '+md(u.isoDue)+'交':''):'待確認'}
+function ptsTxt(u){return u.rows.map(r=>r.bs+' '+fmt(r.pts)).join('  ')}
+const wkd=()=>'日一二三四五六'[new Date().getDay()];
+function cell(t,o={}){return {t:String(t==null?'':t),...o}}
+
+function tableSlides(o){ // o:{title,tag,tagColor,meta,cols:[[head,width,align]],rows:[{cells:[..],fill}],note,perPage}
+  const per=o.perPage||11, out=[]; const n=Math.max(1,Math.ceil(o.rows.length/per));
+  for(let p=0;p<n;p++){
+    const rows=o.rows.slice(p*per,(p+1)*per); const sh=[];
+    sh.push({type:'text',x:.45,y:.28,w:7.5,h:.75,t:o.title+(n>1&&p>0?'（接續）':''),size:30,bold:true,color:'#1B2433'});
+    if(o.tag) sh.push({type:'text',x:7.0,y:.36,w:5.9,h:.55,t:o.tag,size:18,bold:true,color:o.tagColor||'#C0220F',align:'r'});
+    if(o.meta) sh.push({type:'text',x:.47,y:1.02,w:12.4,h:.36,t:o.meta,size:12,color:'#5B6070'});
+    sh.push({type:'table',x:.4,y:1.5,cols:o.cols.map(c=>c[1]),rowH:.4,headH:.46,
+      head:o.cols.map(c=>({t:c[0],fill:'#1B2433',color:'#FFFFFF',bold:true,align:'c',size:10})),
+      rows:rows.map(r=>r.cells.map((c,i)=>({...c,fill:c.fill||r.fill||'#FFFFFF',align:c.align||o.cols[i][2]||'l',size:c.size||10})))});
+    if(o.note) sh.push({type:'text',x:.45,y:6.55,w:12.4,h:.55,t:o.note,size:11,color:'#C0220F'});
+    out.push({shapes:sh});
+  }
+  return out;
+}
+
+function buildDeck(){
+  const slides=[]; const C=S.config; const now=new Date();
+  const dstr=`${now.getFullYear()}.${String(now.getMonth()+1).padStart(2,'0')}.${String(now.getDate()).padStart(2,'0')}(${wkd()})`;
+  // 封面
+  slides.push({shapes:[
+    {type:'rect',x:0,y:0,w:.35,h:DH,fill:'#B4410A'},
+    {type:'text',x:1,y:.7,w:6,h:.9,t:'美光',size:40,bold:true,color:'#1B2433'},
+    {type:'text',x:1,y:2.5,w:11,h:1.3,t:'竣工圖分配表',size:54,bold:true,color:'#B4410A'},
+    {type:'text',x:1,y:3.9,w:11,h:.6,t:'依主辦催繳日（Turn Over＋'+C.turnDays+' 天）與點數換算工作天排程',size:20,color:'#5B6070'},
+    {type:'text',x:1,y:6.3,w:11.3,h:.6,t:'更新日期：'+dstr,size:20,bold:true,color:'#1B2433',align:'r'}]});
+  // 規則
+  const tb=C.table.slice().sort((a,b)=>b.min-a.min);
+  const bandRows=tb.map((b,i)=>{const hi=i===0?null:tb[i-1].min-1; const lab=hi==null?`${b.min} 點以上`:(b.min===hi?`${b.min} 點`:`${b.min}～${hi} 點`); const grp=b.min>=26?'大機台':b.min>=10?'中機台':'小機台';
+    return [cell(grp,{align:'c'}),cell(lab,{align:'c'}),cell(b.bg+' 天',{align:'c'}),cell(b.sg+' 天',{align:'c'})]});
+  const leg=[['自主驗證','#DDEBF7'],['總套驗證中','#FCD5B4'],['退圖','#E4D7F5'],['主辦催圖','#FFF2CC'],['舊機台','#C6EFCE'],['FSR','#F8BBD0'],['職等考機台','#D9D9D9']];
+  const rs=[
+    {type:'text',x:.45,y:.28,w:9,h:.75,t:'排程原則與竣工天數',size:30,bold:true,color:'#1B2433'},
+    {type:'text',x:.5,y:1.3,w:6.3,h:4.4,size:15,color:'#1B2433',lines:[
+      '■ 每人從排程起始日連續排，扣除週末與假日',
+      '■ 每人依主辦催繳日（Turn Over＋'+C.turnDays+' 天）由早到晚',
+      '■ FSR、舊機台排在一般機台之後',
+      '■ BG、SG 依右表換算天數，同一台合計後無條件進位',
+      '■ 沒有 ISO 圖的機台，依現場勘驗竣工，繳交日期同步 ×2 倍',
+      '■ 新人單台點數上限：'+C.newbie.map(t=>`未滿 ${t.months} 個月 ${t.max} 點`).join('、'),
+      '■ 自主驗證 → 總套驗證中，滿 5 天自動移到已完成']},
+    {type:'table',x:7.2,y:1.35,cols:[1.2,1.5,1.2,1.2],rowH:.42,headH:.45,head:['機台類別','點數','BG','SG'].map(t=>({t,fill:'#1B2433',color:'#FFFFFF',bold:true,align:'c',size:12})),rows:bandRows.map(r=>r.map(c=>({...c,fill:'#FFFFFF',size:12})))},
+    {type:'text',x:.5,y:5.75,w:3,h:.35,t:'顏色說明',size:13,bold:true,color:'#5B6070'}];
+  leg.forEach(([n,c],i)=>rs.push({type:'rect',x:.5+i*1.78,y:6.15,w:1.65,h:.4,fill:c,t:n,size:12,color:'#1B2433',align:'c'}));
+  rs.push({type:'rect',x:.5,y:6.62,w:1.65,h:.38,fill:'#FFFF00',t:'已逾期',size:12,color:'#000000',align:'c'},{type:'text',x:2.3,y:6.62,w:2.4,h:.38,t:'今天到期（紅字）',size:12,color:'#FF0000'},{type:'text',x:4.7,y:6.62,w:2.6,h:.38,t:'本週要交（藍字）',size:12,color:'#0070C0'});
+  slides.push({shapes:rs});
+  // 人員總表
+  const people=S.blocks.filter(b=>b.name!=='');
+  slides.push(...tableSlides({title:'人員總表',meta:'共 '+people.length+' 人｜'+people.reduce((a,b)=>a+b.units.length,0)+' 台（未交付）',perPage:12,
+    cols:[['區域',1.3,'c'],['人員',1.7,'l'],['台數',1,'c'],['總點數',1.4,'c'],['一般點數',1.4,'c'],['FSR 點數',1.4,'c'],['最晚完成',1.5,'c'],['新人',2.8,'l']],
+    rows:people.map(b=>({cells:[cell(SECN[b.sec]),cell(b.name),cell(b.units.length),cell(fmt(b.gen+b.fsr)),cell(fmt(b.gen)),cell(fmt(b.fsr)),cell(b.finish?md(b.finish):''),cell(b.joined?`到職 ${b.joined}${b.limit?'（單台上限 '+b.limit+' 點）':''}`:'')]}))}));
+  // 每人
+  const mcols=[['順序',.4,'c'],['狀態',1.05,'c'],['機台EQ',1.5,'l'],['Micap',1.05,'c'],['位置',.85,'c'],['BG／SG 點數',1.3,'l'],['合計',.5,'c'],['ISO',.8,'c'],['繪製期間',1.2,'c'],['預計繳交',.9,'c'],['主辦催繳',1.15,'c'],['備註',1.8,'l']];
+  const mrow=(u,i,noDue)=>{
+    const st=statusOf(u), fill=STATUS_FILL[st]||'#FFFFFF'; const dc=(u.verify||noDue)?'':dueCls(u.end);
+    const due=cell(u.end?md(u.end):'',{bold:true,fill:dc==='dOver'?'#FFFF00':null,color:dc==='dToday'?'#FF0000':dc==='dWeek'?'#0070C0':dc==='dOver'?'#000000':null});
+    const del=u.hasDelay?(u.delay>0?cell(md(u.turn14)+' 晚'+u.delay+'天',{color:'#C0220F'}):cell(md(u.turn14)+' 提早'+(-u.delay)+'天')):cell(u.turn?md(addDays(u.turn,14)):'');
+    return {fill,cells:[cell(i+1),cell(STATUS_TXT[st]||''),cell(u.eq,{bold:true}),cell(u.micap),cell(clip(u.loc,8)),cell(ptsTxt(u)),cell(fmt(u.totalPts)),cell(isoTxt(u),{color:u.iso==='無'?'#C0220F':null}),
+      cell(u.start?md(u.start)+'～'+md(u.end):''),due,del,cell(clip(noteOf(u),30),{size:9})]}};
+  people.forEach(b=>{
+    if(!b.units.length) return;
+    const noIso=b.units.map((u,i)=>u.iso==='無'?(i+1):null).filter(x=>x);
+    slides.push(...tableSlides({title:b.name,tag:'優先竣工（重要急迫）',meta:`${SECN[b.sec]}｜共 ${b.units.length} 台｜${fmt(b.gen+b.fsr)} 點｜最晚完成 ${b.finish?md(b.finish):'—'}${b.joined?'｜新人（到職 '+b.joined+'）':''}`,
+      cols:mcols,rows:b.units.map((u,i)=>mrow(u,i)),
+      note:noIso.length?`說明：項次 ${noIso.join('、')} 無 ISO 圖，請依據現場勘驗協助竣工完成，完成期限已同步 ×2 倍時間為交期。`:''}));
+  });
+  // 已繳交
+  const sub=subList();
+  if(sub.length) slides.push(...tableSlides({title:'已繳交（驗證中）',tag:'自主驗證／總套驗證中',tagColor:'#2F5D9E',meta:'共 '+sub.length+' 台；總套驗證滿 5 天自動移到已完成',
+    cols:[['狀態',1.3,'c'],['機台EQ',1.7,'l'],['Micap',1.0,'c'],['繪圖者',1.1,'c'],['BG／SG 點數',1.6,'l'],['繳交日',1.0,'c'],['繳交總套',1.0,'c'],['驗證進度',2.0,'c'],['備註',2.6,'l']],
+    rows:sub.map(u=>({fill:STATUS_FILL[u.verify],cells:[cell(STATUS_TXT[u.verify]),cell(u.eq,{bold:true}),cell(u.micap),cell(u.person),cell(ptsTxt(u)),cell(ymd(u.deliveredDate)),cell(u.deliveredTo||''),cell(u.verify==='gt'?'第 '+(dayDiff(u.gtAt,today())+1)+' 天，'+gtLeft(u):'待按「檢查中」'),cell(clip(noteOf(u),22),{size:9})]}))}));
+  // 未分配
+  ['A12','A3'].forEach(sec=>{
+    const pool=S.blocks.find(b=>b.sec===sec&&b.name==='');
+    if(!pool||!pool.units.length) return;
+    const prow=(u,i)=>({fill:u.prog==='wip'?'#F2F2F2':'#FFFFFF',cells:[cell(i+1),cell(u.eq,{bold:true}),cell(u.micap),cell(clip(u.loc,8)),cell(ptsTxt(u)),cell(fmt(u.totalPts)),cell(u.turn?md(u.turn):''),cell(u.turn?md(addDays(u.turn,14)):''),
+      cell(u.prog==='wip'?`配管 ${pc(u.pipeP)}／測試 ${pc(u.testP)}`:'完工'),cell(clip(noteOf(u),26),{size:9})]});
+    const cols=[['順序',.5,'c'],['機台EQ',1.7,'l'],['Micap',1.0,'c'],['位置',1.1,'c'],['BG／SG 點數',1.6,'l'],['合計',.6,'c'],['Turn Over',1.1,'c'],['主辦催繳',1.1,'c'],['施工進度',2.0,'c'],['備註',2.5,'l']];
+    const done=pool.units.filter(u=>u.prog!=='wip'), wip=pool.units.filter(u=>u.prog==='wip');
+    if(done.length) slides.push(...tableSlides({title:'未分配｜'+SECN[sec],tag:'待派工人員認領（已完工）',tagColor:'#17806F',meta:'共 '+done.length+' 台，可用「自動分配」或拖給人員',cols,rows:done.map(prow)}));
+    if(wip.length) slides.push(...tableSlides({title:'未分配｜'+SECN[sec],tag:'未完工，視情況需先行竣工（重要不急迫）',tagColor:'#8A3200',meta:'共 '+wip.length+' 台，施工完成前鎖定',cols,rows:wip.map(prow)}));
+  });
+  slides.forEach((s,i)=>s.shapes.push({type:'text',x:.45,y:7.1,w:12.4,h:.3,t:`美光竣工圖分配表｜更新 ${dstr}｜${i+1} / ${slides.length}`,size:9,color:'#8A8F9C',align:'r'}));
+  return {w:DW,h:DH,slides};
+}
+
+function deckHtml(d){
+  const e=s=>esc(s).replace(/\n/g,'<br>');
+  const fnt='"Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif';
+  const sl=d.slides.map(s=>'<section class="sl">'+s.shapes.map(h=>{
+    if(h.type==='table'){
+      const w=h.cols.reduce((a,b)=>a+b,0);
+      return `<table class="tb" style="left:${h.x}in;top:${h.y}in;width:${w}in"><colgroup>${h.cols.map(c=>`<col style="width:${c}in">`).join('')}</colgroup>`+
+       `<tr style="height:${h.headH}in">${h.head.map(c=>`<th style="background:${c.fill};color:${c.color};font-size:${c.size}pt">${e(c.t)}</th>`).join('')}</tr>`+
+       h.rows.map(r=>`<tr style="height:${h.rowH}in">${r.map(c=>`<td style="background:${c.fill};${c.color?'color:'+c.color+';':''}text-align:${c.align==='c'?'center':c.align==='r'?'right':'left'};font-size:${c.size}pt;${c.bold?'font-weight:700':''}">${e(c.t)}</td>`).join('')}</tr>`).join('')+'</table>';
+    }
+    const al=h.align==='c'?'center':h.align==='r'?'right':'left';
+    const body=h.lines?h.lines.map(l=>`<div style="margin-bottom:.16in">${e(l)}</div>`).join(''):e(h.t||'');
+    return `<div class="sh" style="left:${h.x}in;top:${h.y}in;width:${h.w}in;height:${h.h}in;font-size:${h.size||12}pt;color:${h.color||'#000'};text-align:${al};${h.bold?'font-weight:700;':''}${h.fill?'background:'+h.fill+';':''}${h.type==='rect'&&h.t?'display:flex;align-items:center;justify-content:center;':''}">${body}</div>`;
+  }).join('')+'</section>').join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><title>竣工圖分配表</title><style>
+@page{size:${d.w}in ${d.h}in;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:${fnt};-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sl{width:${d.w}in;height:${d.h}in;position:relative;overflow:hidden;page-break-after:always;background:#fff}
+.sh{position:absolute;line-height:1.25;overflow:hidden}
+.tb{position:absolute;border-collapse:collapse;table-layout:fixed}
+.tb th,.tb td{border:1px solid #BFC4CF;padding:0 .05in;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.15}
+</style></head><body>${sl}</body></html>`;
+}
+function exportPdf(){
+  if(!S) return; const html=deckHtml(buildDeck());
+  const old=el('pdfFrame'); if(old) old.remove();
+  const f=document.createElement('iframe'); f.id='pdfFrame'; f.style.cssText='position:fixed;left:-9999px;top:0;width:1400px;height:800px;border:0';
+  f.onload=()=>{setTimeout(()=>{f.contentWindow.focus(); f.contentWindow.print()},400)};
+  document.body.appendChild(f); f.srcdoc=html;
+  toast('列印視窗開啟後，印表機請選「另存為 PDF」（版面已設為 16:9 橫式、無邊界）');
+}
+async function exportPpt(){
+  if(!S) return; toast('產生 PPT 中…');
+  try{
+    const r=await fetch('/api/export.pptx',{method:'POST',body:JSON.stringify(buildDeck())});
+    if(!r.ok){toast('PPT 產生失敗：'+await r.text());return}
+    const b=await r.blob(); const a=document.createElement('a'); a.href=URL.createObjectURL(b);
+    const n=new Date(); a.download='竣工圖分配表-'+n.getFullYear()+String(n.getMonth()+1).padStart(2,'0')+String(n.getDate()).padStart(2,'0')+'.pptx'; document.body.appendChild(a); a.click(); a.remove(); toast('已下載 PPT');
+  }catch(e){toast('PPT 產生失敗：'+e)}
+}
+
 </script>
 </body>
 </html>
