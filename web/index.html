@@ -285,7 +285,7 @@ function ctlDlg(f){
     d.innerHTML=`<h2 style="color:#17806F">✓ 工程管控表匯入成功</h2><p><b>${esc(f.name)}</b></p>
      <table class="t"><tr><td>新增到「未分配」</td><td><b>${x.Added}</b> 台</td></tr>
      <tr><td>　其中完工（可分配）</td><td>${x.Done} 台</td></tr><tr><td>　其中未完工（已鎖定）</td><td>${x.Wip} 台</td></tr>
-     <tr><td>未完工 → 完工（解鎖）</td><td>${x.Updated} 台</td></tr><tr><td>Turn Over 依機台碼更新（裝機／FSR）</td><td>${x.TurnUpd} 台</td></tr><tr><td>　因此重新排序的人員（鎖定的不動）</td><td>${x.Resorted} 位</td></tr><tr><td>娃娃機（SN2PL）、職等考-人名 移除／不匯入</td><td>${x.Dolls} 台</td></tr><tr><td>機台碼有刪除線（不是我們家）移除／不匯入</td><td>${x.NotOurs} 台</td></tr><tr><td>未分配裡太舊的機台（無 Turn Over、其他日期早於起日）移出</td><td>${x.Purged} 台</td></tr><tr><td>略過（已在排程／無點數／取消／早於起日）</td><td>${x.Skipped} 台</td></tr></table>
+     <tr><td>未完工 → 完工（解鎖）</td><td>${x.Updated} 台</td></tr><tr><td>Turn Over 依機台碼更新（裝機／FSR）</td><td>${x.TurnUpd} 台</td></tr><tr><td>　因此重新排序的人員（鎖定的不動）</td><td>${x.Resorted} 位</td></tr><tr><td>娃娃機（SN2PL 開頭）移除／不匯入</td><td>${x.Dolls} 台</td></tr><tr><td>機台碼有刪除線（不是我們家）移除／不匯入</td><td>${x.NotOurs} 台</td></tr><tr><td>未分配裡太舊的機台（無 Turn Over、其他日期早於起日）移出</td><td>${x.Purged} 台</td></tr><tr><td>略過（已在排程／無點數／取消／早於起日）</td><td>${x.Skipped} 台</td></tr></table>
      <div class="foot"><button class="pri" onclick="el('dlg').close()">確定</button></div>`;
     d.showModal();};
 }
@@ -405,7 +405,7 @@ let drawerOpen=false, editMode=false, markTool=null, showMarks=false;
 function toggleMarks(){showMarks=!showMarks; if(!showMarks&&markTool&&markTool!=='lock') markTool=null; render()}
 const MARKS=[['none','清除狀態','#FFFFFF'],['self','自主驗證','#DDEBF7'],['gt','總套驗證中','#FCD5B4'],['retreat','退圖','#E4D7F5'],['yellow','主辦催圖','#FFF2CC'],['old','舊機台','#C6EFCE'],['fsr','FSR','#F8BBD0'],['grey','職等考機台','#D9D9D9']];
 document.addEventListener('click',e=>{
-  if(!editMode||!markTool) return; const c=e.target.closest('.card'); if(!c||c.classList.contains('wip')||e.target.closest('button,.badge,.isob,a')) return;
+  if(!editMode||!markTool) return; const c=e.target.closest('.card'); if(!c||e.target.closest('button,.badge,.isob,a')) return;
   if(markTool==='lock') api({op:'lock',key:c.dataset.key,joined:'toggle'}); else if(markTool==='lockstatus') api({op:'lockStatus',key:c.dataset.key}); else api({op:'setMark',key:c.dataset.key,joined:markTool});
 });
 document.addEventListener('contextmenu',e=>{
@@ -453,7 +453,7 @@ function cardHtml(u,i,b,opts){
     :u.iso==='無'?`<span class="isob x" onclick="isoDlg('${esc(u.key)}')" title="點擊修改">ISO ✗${u.isoDue?' '+md(u.isoDue)+' 交':' 未定'}</span>`
     :`<span class="isob q" onclick="isoDlg('${esc(u.key)}')">ISO ?</span>`;
   const p2=pgState[u.key]?' p2':'';
-  return `<div class="card ${cls}${p2}" draggable="${wip?'false':'true'}" data-key="${esc(u.key)}" ondragstart="dStart(event)" ondragend="dEnd(event)">
+  return `<div class="card ${cls}${p2}" draggable="true" data-key="${esc(u.key)}" ondragstart="dStart(event)" ondragend="dEnd(event)">
     ${lg.length?`<div class="badge" onclick="showLogs('${esc(u.key)}')" title="點擊查看備註">✎${lg.length>1?lg.length:''}</div>`:''}
     ${ver?`<div class="due sm"><small>繳交日</small><b>${u.deliveredDate?md(u.deliveredDate):'—'}</b></div><button class="nav vnav" onclick="pgTo('${esc(u.key)}',1)" title="看更多">${RIGHT}</button>`:`<div class="due"><b class="${dc}">${u.end?md(u.end):'—'}</b><small>${wd(u.end)}</small></div>`}
     <div class="pages"><div class="track">
@@ -474,7 +474,7 @@ function cardHtml(u,i,b,opts){
       ${pins?`<div class="kv"><span>指定</span><b>${esc(pins)}</b></div>`:''}
       ${note?`<div class="kv"><span>備註</span><b>${esc(note)}</b></div>`:''}
       <div class="ft"><button class="nav" onclick="pgTo('${esc(u.key)}',0)" title="回第一頁">${LEFT}</button>
-       ${wip?'<span class="hint">未完工，已鎖定</span>':`<button onclick="editUnit('${esc(u.key)}')">編輯</button>
+       ${false?'':`<button onclick="editUnit('${esc(u.key)}')">編輯</button>
        ${b.name===''?'':u.verify==='gt'?`<span class="hint">總套驗證中，${gtLeft(u)}</span>`:u.verify==='self'?`<button onclick="api({op:'check',key:'${esc(u.key)}'})" title="按下後進入總套驗證中，滿 5 天自動移到已完成">檢查中</button>`:`<button onclick="deliver('${esc(u.key)}')" title="已交付：變成自主驗證">已交付</button>`}`}</div>
      </div>
     </div></div></div>`;

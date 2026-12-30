@@ -489,12 +489,6 @@ func applyMark(u *Unit, mark string) {
 
 func apply(o op) error {
 	switch o.Op {
-	case "move", "moveTo", "reorder", "edit", "setMark", "setIso", "deliver", "check", "request", "lock", "lockStatus":
-		if u := proj.Units[o.Key]; u != nil && u.Prog == "wip" {
-			return fmt.Errorf("%s 還沒完工（配管 %d%%／測試 %d%%），已鎖定，無法更動", u.Eq, int(u.PipeP*100+.5), int(u.TestP*100+.5))
-		}
-	}
-	switch o.Op {
 	case "move":
 		b := proj.blockOf(o.Key)
 		if b == nil {
@@ -1385,6 +1379,19 @@ func assignPool(sec string, wip bool) {
 	if pool == nil {
 		return
 	}
+	for _, b := range proj.Blocks { // 「職等考-人名」不排程：已被預排進去的未完工機台退回未分配
+		if b.Sec == sec && isExamPerson(b.Name) {
+			var keep []string
+			for _, k := range b.Order {
+				if u := proj.Units[k]; u != nil && u.Prog == "wip" {
+					pool.Order = append(pool.Order, k)
+				} else {
+					keep = append(keep, k)
+				}
+			}
+			b.Order = keep
+		}
+	}
 	keys, rest := []string{}, []string{}
 	for _, k := range pool.Order {
 		if u := proj.Units[k]; u != nil && (u.Prog == "wip") == wip {
@@ -1413,7 +1420,7 @@ func assignPool(sec string, wip bool) {
 	for _, k := range keys {
 		best, bestEnd := (*Block)(nil), "9999"
 		for _, b := range proj.Blocks {
-			if b.Sec != sec || b.Name == "" || proj.limitErr(b, proj.Units[k]) != "" {
+			if b.Sec != sec || b.Name == "" || isExamPerson(b.Name) || proj.limitErr(b, proj.Units[k]) != "" {
 				continue
 			}
 			place(b, k)
@@ -1440,3 +1447,6 @@ func removeKey(o []string, k string) []string {
 	}
 	return n
 }
+
+// 職等考的人（名字以「職等考」開頭）：自動分配／預排都不排給他
+func isExamPerson(name string) bool { return strings.HasPrefix(strings.TrimSpace(name), "職等考") }
