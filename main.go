@@ -314,7 +314,7 @@ func buildState() map[string]interface{} {
 		bv = append(bv, v)
 	}
 	del := proj.doneViews(time.Now())
-	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "version": myVersion(), "pathLocked": defaultShared != "", "loadErr": loadErr, "newer": newerTag, "locked": true, "requests": proj.Requests}
+	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "version": myVersion(), "pathLocked": defaultShared != "", "loadErr": loadErr, "newer": newerTag, "locked": true, "requests": proj.Requests, "notices": proj.Notices}
 }
 
 type op struct {
@@ -336,6 +336,8 @@ type op struct {
 	ID     string          `json:"id"`
 	Type   string          `json:"type"`
 	By     string          `json:"by"`
+	Ver    string          `json:"ver"`
+	Text   string          `json:"text"`
 }
 
 func sortKey(p *Project, u *Unit) (int, int, string) {
@@ -595,6 +597,22 @@ func apply(o op) error {
 		}
 		u.Verify, u.GtAt, u.Retreat = "self", "", false
 		u.DeliveredDate, u.DeliveredTo = o.Date, o.To
+		secs := []string{}
+		for _, r := range u.Rows {
+			secs = append(secs, r.BS)
+		}
+		proj.Seq++
+		proj.Notices = append(proj.Notices, Notice{ID: fmt.Sprintf("n%d", proj.Seq), At: time.Now().Format("2006-01-02 15:04"), Date: o.Date,
+			Micap: u.Micap, Eq: u.Eq, Secs: strings.Join(secs, "/"), Ver: o.Ver, Text: o.Text})
+		if n := len(proj.Notices); n > 200 {
+			proj.Notices = proj.Notices[n-200:]
+		}
+	case "doneNotice": // 編輯者處理完（或清除）通知
+		for i := range proj.Notices {
+			if proj.Notices[i].ID == o.ID || o.ID == "*" {
+				proj.Notices[i].Done = true
+			}
+		}
 	case "check": // 檢查中 → 總套驗證中；滿 5 天自動移到已完成
 		u := proj.Units[o.Key]
 		if u == nil || proj.blockOf(o.Key) == nil {
@@ -895,7 +913,7 @@ func main() {
 			jsonOut(w, map[string]interface{}{"error": "資料檔讀取失敗，目前無法修改：" + loadErr + "（請確認檔案沒有被 Excel 開著，程式會自動重試）", "state": buildState()})
 			return
 		}
-		if o.Op != "request" && !authOK(r) {
+		if o.Op != "request" && o.Op != "deliver" && o.Op != "check" && !authOK(r) {
 			jsonOut(w, map[string]interface{}{"error": "NEEDPWD", "state": buildState()})
 			return
 		}

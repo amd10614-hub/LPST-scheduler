@@ -113,6 +113,18 @@ type Block struct {
 	Joined string   `json:"joined"` // 新人到職日（空白＝非新人）
 }
 
+type Notice struct {
+	ID    string `json:"id"`
+	At    string `json:"at"`
+	Date  string `json:"date"`
+	Micap string `json:"micap"`
+	Eq    string `json:"eq"`
+	Secs  string `json:"secs"`
+	Ver   string `json:"ver"`
+	Text  string `json:"text"`
+	Done  bool   `json:"done"`
+}
+
 type Project struct {
 	Config    Config           `json:"config"`
 	Units     map[string]*Unit `json:"units"`
@@ -120,6 +132,7 @@ type Project struct {
 	Seq       int              `json:"seq"`
 	UpdatedAt string           `json:"updatedAt"`
 	Requests  []Request        `json:"requests"`
+	Notices   []Notice         `json:"notices"` // 狀態變更通知（一般模式按「已交付」產生，編輯者在左側複製）
 	PwdSalt   string           `json:"pwdSalt"`
 	PwdHash   string           `json:"pwdHash"`
 	UpdatedBy string           `json:"updatedBy"`

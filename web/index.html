@@ -151,7 +151,7 @@ header h1{margin-right:14px!important}
 #legend b{color:var(--mute);font-weight:600;margin-right:2px}
 #legend i{font-style:normal;padding:1px 9px;border-radius:999px;border:1px solid #0002;color:#222}
 body.drop #main::after{content:"放開滑鼠：匯入工程管控表";position:absolute;inset:8px;border:3px dashed #2F5D9E;border-radius:14px;background:#2F5D9E22;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;color:#2F5D9E;z-index:30;pointer-events:none}
-table.t tr.cs td{background:#DDEBF7}table.t tr.cr td{background:#E4D7F5}table.t tr.cy td{background:#FFF2CC}table.t tr.co td{background:#C6EFCE}table.t tr.cf td{background:#F8BBD0}table.t tr.cg td{background:#D9D9D9}
+table.t tr.cq td{background:#FCD5B4}table.t tr.cs td{background:#DDEBF7}table.t tr.cr td{background:#E4D7F5}table.t tr.cy td{background:#FFF2CC}table.t tr.co td{background:#C6EFCE}table.t tr.cf td{background:#F8BBD0}table.t tr.cg td{background:#D9D9D9}
 .dz{display:inline-flex;align-items:center;gap:6px;border:2px dashed #2F5D9E;color:#2F5D9E;background:#EEF3FA;border-radius:8px;padding:4px 14px;cursor:pointer;font-weight:700}
 .dz.over{background:#2F5D9E;color:#fff}
 .cpy{padding:0 6px;font-size:12px;margin-left:6px}
@@ -310,8 +310,9 @@ function render(){
   el('legend').innerHTML='<b>顏色說明：</b>'+[['自主驗證','#DDEBF7'],['總套驗證中','#FCD5B4'],['退圖','#E4D7F5'],['主辦催圖','#FFF2CC'],['舊機台','#C6EFCE'],['FSR','#F8BBD0'],['職等考機台','#D9D9D9']].map(([n,c])=>`<i style="background:${c}">${n}</i>`).join('')
     +'<i style="background:#FFFF00">已逾期</i><i style="color:#FF0000;background:#fff">今天到期（紅字）</i><i style="color:#0070C0;background:#fff">本週要交（藍字）</i>';
   document.body.classList.toggle('em',editMode);
-  el('nav').innerHTML=[['A12','A1A2'],['A3','A3／A3M2'],['done','已完成（'+S.delivered.length+'）'],['rules','規則說明']]
+  el('nav').innerHTML=[['A12','A1A2'],['A3','A3／A3M2'],['sub','已繳交（'+subList().length+'）'],['done','已完成（'+S.delivered.length+'）'],['rules','規則說明']]
     .map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('');
+  if(tab==='sub') return renderSub();
   if(tab==='done') return renderDone();
   if(tab==='rules') return renderRules();
   const bl=S.blocks.filter(b=>b.sec===tab);
@@ -335,6 +336,7 @@ function render(){
      <div class="tab">未分配 ${pool?pool.units.length:0}</div>
      <div class="inner"><div class="pinbar"><button class="pinb ${pinned?'on':''}" onclick="togglePin()" title="${pinned?'取消釘住':'釘住'}">📌</button></div>${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div></div>`;
   applyZoom();
+  const rp=el('reqp'); if(rp) rp.style.top=el('main').getBoundingClientRect().top+'px';
 }
 const zoomCtl=()=>`<span class="zoom"><button onclick="zoom(-10)" title="縮小">－</button><span>${Math.round(Z*100)}%</span><button onclick="zoom(10)" title="放大">＋</button></span>`;
 let pinned=localStorage.getItem('pin')==='1', Z=parseFloat(localStorage.getItem('z'))||1;
@@ -488,9 +490,22 @@ function reqDlg(type,u,b,to,idx,from){
     localStorage.setItem('who',by); d.close();
     await api({op:'request',type,key:u.key,to,index:idx,reason,by}); toast('已送出請求，等待編輯者核准')};
 }
+const noticeText=n=>`${n.date.replace(/-/g,'/')}\n${[n.micap,n.eq].filter(Boolean).join(' ')}\n${[n.secs,n.ver].filter(Boolean).join(' ')}\n${n.text||''}`;
+function copyNotice(id){const n=(S.notices||[]).find(x=>x.id===id); if(n) copyText(noticeText(n),'已複製通知內容')}
+function copyText(t,msg){
+  const ok=()=>toast(msg||('已複製：'+t));
+  const fb=()=>{const x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();try{document.execCommand('copy');ok()}catch(e){toast('複製失敗')}x.remove()};
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok,fb); else fb();
+}
+function noticePanel(){
+  const ns=(S.notices||[]).filter(n=>!n.done).slice().reverse();
+  return `<h3>狀態變更通知 <span class="chip w">${ns.length}</span></h3>`+(ns.length?ns.map(n=>`<div class="rq" style="background:#FFFBEA"><pre style="margin:0 0 6px;font:inherit;white-space:pre-wrap;line-height:1.6">${esc(noticeText(n))}</pre>
+    <div class="bt"><button class="pri" onclick="copyNotice('${n.id}')">複製</button><button onclick="api({op:'doneNotice',id:'${n.id}'})">已處理</button></div></div>`).join('')
+    +(ns.length>1?`<div class="bt" style="margin-bottom:10px"><button onclick="api({op:'doneNotice',id:'*'})">全部已處理</button></div>`:''):'<div class="hint" style="padding:8px">目前沒有新的通知</div>');
+}
 function reqPanel(){
   const rs=(S.requests||[]).filter(r=>r.status==='待處理');
-  return `<div id="reqp"><h3>變更請求 <span class="chip w">${rs.length}</span></h3>`+
+  return `<div id="reqp">${noticePanel()}<h3 style="margin-top:14px">變更請求 <span class="chip w">${rs.length}</span></h3>`+
    (rs.length?rs.map(r=>`<div class="rq"><div><b>${esc(r.eq)}</b></div>
      <div class="rqd">${r.type==='transfer'?`換人：${esc(blkName(r.from))} → <b>${esc(blkName(r.to))}</b>`:`改順序：${esc(blkName(r.from))} 第 ${(()=>{const b=S.blocks.find(x=>x.sec+'|'+x.name===r.from);const i=b?b.units.findIndex(x=>x.key===r.key):-1;return i<0?'?':i+1})()} 位 → 第 ${r.index+1} 位`}</div>
      <div class="rqd">請求者：<b>${esc(r.by)}</b>｜${esc(r.at.slice(5))}</div>
@@ -512,6 +527,20 @@ function showLogs(key){
   d.showModal();
 }
 
+let subQ='';
+const subList=()=>{const o=[]; S.blocks.forEach(b=>b.units.forEach(u=>{if(u.verify)o.push({...u,person:b.name,sec:b.sec})})); o.sort((a,b)=>(b.deliveredDate||'').localeCompare(a.deliveredDate||'')); return o};
+function subRows(){
+  const q=subQ.trim().toLowerCase();
+  const list=subList().filter(u=>!q||u.eq.toLowerCase().includes(q)||String(u.micap||'').toLowerCase().includes(q));
+  return `<tr><th>機台EQ</th><th>Micap</th><th>BG/SG</th><th>點數</th><th>繪圖者</th><th>區域</th><th>位置</th><th>狀態</th><th>繳交日</th><th>繳交總套</th><th>備註</th></tr>`+
+   (list.length?list.map(u=>`<tr class="${u.verify==='gt'?'cq':'cs'}"><td>${esc(u.eq)}<button class="cpy" onclick="copyEq('${esc(u.eq)}')" title="複製機台碼">複製</button></td><td>${esc(u.micap)}</td><td>${u.rows.map(r=>r.bs).join('/')}</td><td>${fmt(u.totalPts)}</td><td>${esc(u.person)}</td><td>${SECN[u.sec]||''}</td><td>${esc(u.loc)}</td><td>${u.verify==='gt'?'總套驗證中（'+gtLeft(u)+'）':'自主驗證'}</td><td>${esc(u.deliveredDate)}</td><td>${esc(u.deliveredTo||'')}</td><td>${esc([...new Set(u.rows.map(r=>r.note).filter(Boolean)),...(u.logs||[]).map(l=>l.text)].join('；'))}</td></tr>`).join(''):'<tr><td colspan="11" class="hint">沒有符合的機台</td></tr>');
+}
+function renderSub(){
+  const keep=document.activeElement&&document.activeElement.id==='sq';
+  if(!keep) el('tools').innerHTML=`<input id="sq" style="padding:5px 8px;border:1px solid #bbb;border-radius:6px;width:260px" type="search" placeholder="篩選：機台碼或 Micap" value="${esc(subQ)}" oninput="subQ=this.value;el('stab').innerHTML=subRows()">
+    <span class="hint">已繳交的機台（自主驗證／總套驗證中，還在排程頁面內）。滿 5 天的總套驗證會自動移到「已完成」。</span>`;
+  el('main').innerHTML='<div class="page"><table class="t" id="stab">'+subRows()+'</table></div>';
+}
 let doneQ='';
 function copyEq(t){
   const ok=()=>toast('已複製：'+t);
@@ -570,15 +599,22 @@ function setJoined(sec,name,cur){
    <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="sj_ok">儲存</button></div>`;
   d.showModal(); el('sj_ok').onclick=()=>{d.close();api({op:'setJoined',sec,name,joined:el('sj').value})};
 }
+function defVer(u){let n=(u.logs||[]).filter(l=>l.kind==='retreat').length; if(u.retreat&&!n)n=1; return 'V'+(n+1)}
 function deliver(key){
   const [u]=findUnit(key); const d=el('dlg');
+  const secs=u.rows.map(r=>r.bs).join('/');
+  const txt=to=>u.retreat?`退圖後回圖給${to}總套`:`已交付${to}總套驗證`;
   d.innerHTML=`<h2>已交付：${esc(u.eq)}</h2><div class="grid" style="grid-template-columns:100px 1fr">
    <label>繳交日期</label><input type="date" id="dv_d" value="${today()}">
-   <label>繳交總套</label><div><label><input type="radio" name="dv_t" value="銳澤" checked> 銳澤</label>　<label><input type="radio" name="dv_t" value="帆宣"> 帆宣</label></div></div>
-   <div class="hint" style="margin-top:8px">按下後這台變成「自主驗證」，仍留在原本頁面；之後按「檢查中」進入總套驗證。</div>
+   <label>繳交總套</label><div><label><input type="radio" name="dv_t" value="銳澤" checked> 銳澤</label>　<label><input type="radio" name="dv_t" value="帆宣"> 帆宣</label></div>
+   <label>版本</label><input type="text" id="dv_v" value="${defVer(u)}">
+   <label>通知內容</label><input type="text" id="dv_x" value="${esc(txt('銳澤'))}"></div>
+   <div class="hint" style="margin-top:8px">按下後這台變成「自主驗證」，仍留在原本頁面；編輯模式左側會出現一則「狀態變更通知」可一鍵複製。之後按「檢查中」進入總套驗證。</div>
    <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="dv_ok">確認已交付</button></div>`;
   d.showModal();
-  el('dv_ok').onclick=()=>{const date=el('dv_d').value; if(!date){toast('請填繳交日期');return} const to=document.querySelector('input[name=dv_t]:checked').value; d.close(); api({op:'deliver',key,date,to})};
+  let edited=false; el('dv_x').oninput=()=>edited=true;
+  document.querySelectorAll('input[name=dv_t]').forEach(r=>r.onchange=()=>{if(!edited)el('dv_x').value=txt(r.value)});
+  el('dv_ok').onclick=()=>{const date=el('dv_d').value; if(!date){toast('請填繳交日期');return} const to=document.querySelector('input[name=dv_t]:checked').value; d.close(); api({op:'deliver',key,date,to,ver:el('dv_v').value.trim(),text:el('dv_x').value.trim()}); toast('已記錄，編輯者會在左側看到狀態變更通知')};
 }
 
 function findUnit(key){for(const b of S.blocks)for(const u of b.units)if(u.key===key)return [u,b];return [null,null]}
