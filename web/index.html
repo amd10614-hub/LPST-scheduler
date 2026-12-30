@@ -114,7 +114,8 @@ body.em nav button.on{background:#DCE6F2}
 body.em .col{background:#F7FAFE}
 body.em .col.pool,body.em #drawer .inner{background:#EEF3FA}
 button:disabled{opacity:.4;cursor:default}
-#reqp{position:fixed;left:0;top:150px;bottom:0;width:310px;overflow-y:auto;background:#EEF3FA;border-right:2px solid #9FB6D3;padding:10px 12px;z-index:7}
+#reqp{position:fixed;left:0;top:150px;bottom:0;width:var(--npw,310px);overflow-y:auto;background:#EEF3FA;border-right:2px solid #9FB6D3;padding:10px 12px;z-index:7}
+#rsz{position:fixed;top:150px;bottom:0;width:8px;margin-left:-4px;cursor:col-resize;z-index:9}#rsz:hover,#rsz.on{background:#9FB6D388}
 #reqp h3{margin:0 0 8px;font-size:16px}
 .rq{background:#fff;border:1px solid #9FB6D3;border-radius:10px;padding:8px 10px;margin-bottom:8px}
 .rqd{font-size:13px;line-height:1.5;margin-top:2px;word-break:break-all}
@@ -158,14 +159,14 @@ table.t tr.cq td{background:#FCD5B4}table.t tr.cs td{background:#DDEBF7}table.t 
 .dz.over{background:#2F5D9E;color:#fff}
 .xbtn{margin-left:auto;border:none;background:none;font-size:18px;line-height:1;padding:2px 6px;color:#999}.xbtn:hover{background:#fdeceb;color:#c0220f}
 #ladd{position:absolute;left:0;top:0;bottom:0;width:18px;z-index:8;overflow:hidden}
-#ladd:hover{width:376px;overflow:visible}
+#ladd.hov{width:376px;overflow:visible}
 #ladd .addc{position:absolute;left:20px;top:16px;width:330px;height:230px;background:#fff8ee;border:1px dashed #B4410A;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;color:#B4410A;opacity:0;pointer-events:none;transition:opacity .15s}
-#ladd:hover .addc{opacity:1;pointer-events:auto}
+#ladd.hov .addc{opacity:1;pointer-events:auto}
 #ladd .addc b{font-size:84px;line-height:1;font-weight:300}#ladd .addc span{font-size:15px;font-weight:700}
 #ladd .edge{position:absolute;left:0;top:0;bottom:0;width:6px;background:linear-gradient(90deg,#B4410A55,transparent)}
-#ladd:hover .edge{display:none}
+#ladd.hov .edge{display:none}
 #bw{transition:padding-left .2s;padding-left:var(--base,0px)}
-#ladd:hover ~ #bw{padding-left:calc(var(--base,0px) + 372px)!important}
+#ladd.hov ~ #bw{padding-left:calc(var(--base,0px) + 372px)!important}
 .tools .eg{display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-basis:100%}
 .cpy{padding:0 6px;font-size:12px;margin-left:6px}
 #dq{padding:5px 8px;border:1px solid #bbb;border-radius:6px;width:260px}
@@ -348,8 +349,8 @@ function render(){
     ${zoomCtl()}
     <span class="hint">共 ${bl.reduce((a,b)=>a+b.units.length,0)} 台（未交付）｜今天 ${today()}</span>`);
   const people=bl.filter(b=>b.name!=='');
-  el('main').innerHTML=(editMode?reqPanel():'')+`<div id="ladd" style="left:${editMode?310:0}px"><div class="edge"></div><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw" style="--base:${editMode?310:0}px;padding-right:${pinned?374:0}px"><div class="board">`+people.map(colHtml).join('')+'</div></div>'+
-   `<div id="drawer" class="${(drawerOpen||pinned)?'open':''}" onmouseenter="drawerOpen=true;this.classList.add('open')" onmouseleave="drawerOpen=false;if(!pinned)this.classList.remove('open')" ondragenter="this.classList.add('open')">
+  el('main').innerHTML=(editMode?reqPanel()+`<div id="rsz" style="left:${NPW}px" title="拖曳調整寬度，雙擊恢復預設" onmousedown="rszStart(event)" ondblclick="setNpw(310)"></div>`:'')+`<div id="ladd" style="left:${editMode?NPW:0}px" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)"><div class="edge"></div><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw" style="--base:${editMode?NPW:0}px;padding-right:${pinned?374:0}px"><div class="board">`+people.map(colHtml).join('')+'</div></div>'+
+   `<div id="drawer" class="${(drawerOpen||pinned)?'open':''}" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)" ondragenter="this.classList.add('open')">
      <div class="tab">未分配 ${pool?pool.units.length:0}</div>
      <div class="inner"><div class="pinbar"><button class="pinb ${pinned?'on':''}" onclick="togglePin()" title="${pinned?'取消釘住':'釘住'}">📌</button></div>${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div></div>`;
   applyZoom();
@@ -364,6 +365,19 @@ window.addEventListener('resize',applyZoom);
 function toggleMenu(e){e.stopPropagation();el('menu').classList.toggle('on')}
 function closeMenu(){el('menu').classList.remove('on')}
 document.addEventListener('click',()=>{const m=el('menu'); if(m) m.classList.remove('on')});
+
+// 滑鼠停留約 0.7 秒才展開（避免太靈敏）
+const HOV_MS=700; const hovT=new Map();
+function hovIn(e){clearTimeout(hovT.get(e.id)); hovT.set(e.id,setTimeout(()=>{const x=el(e.id); if(!x||!x.matches(':hover')) return; if(x.id==='drawer'){drawerOpen=true;x.classList.add('open')} else x.classList.add('hov')},HOV_MS))}
+function hovOut(e){clearTimeout(hovT.get(e.id)); const x=el(e.id)||e; if(x.id==='drawer'){drawerOpen=false; if(!pinned)x.classList.remove('open')} else x.classList.remove('hov')}
+// 左側狀態通知欄寬度（拖曳邊框調整，雙擊恢復）
+let NPW=310; try{NPW=Math.max(200,Math.min(700,parseInt(localStorage.getItem('npw'))||310))}catch(e){}
+function applyNpw(){document.documentElement.style.setProperty('--npw',NPW+'px'); const r=el('rsz'); if(r) r.style.left=NPW+'px'; const l=el('ladd'); if(l) l.style.left=NPW+'px'; const b=el('bw'); if(b) b.style.setProperty('--base',NPW+'px')}
+function setNpw(v){NPW=Math.max(200,Math.min(700,v)); try{localStorage.setItem('npw',NPW)}catch(e){} applyNpw()}
+function rszStart(ev){ev.preventDefault(); const r=el('rsz'); r.classList.add('on'); document.body.style.userSelect='none';
+  const mv=e=>{NPW=Math.max(200,Math.min(700,e.clientX)); applyNpw()}; const up=()=>{document.removeEventListener('mousemove',mv);document.removeEventListener('mouseup',up);r.classList.remove('on');document.body.style.userSelect='';setNpw(NPW)};
+  document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up)}
+applyNpw();
 let drawerOpen=false, editMode=false, markTool=null;
 const MARKS=[['none','清除狀態','#FFFFFF'],['self','自主驗證','#DDEBF7'],['gt','總套驗證中','#FCD5B4'],['retreat','退圖','#E4D7F5'],['yellow','主辦催圖','#FFF2CC'],['old','舊機台','#C6EFCE'],['fsr','FSR','#F8BBD0'],['grey','職等考機台','#D9D9D9']];
 document.addEventListener('click',e=>{
