@@ -237,6 +237,7 @@ func save() error {
 		return nil
 	}
 	proj.syncLockNotices()
+	proj.syncSupport()
 	if verGreater(schemaMin, proj.MinApp) {
 		proj.MinApp = schemaMin
 	}
@@ -290,6 +291,7 @@ func (p *Project) limitErr(b *Block, u *Unit) string {
 }
 
 type blockView struct {
+	Home   string     `json:"home"`
 	Joined string     `json:"joined"`
 	Limit  float64    `json:"limit"`
 	Month  int        `json:"month"`
@@ -320,7 +322,7 @@ func buildState() map[string]interface{} {
 			}
 			b.Order = append(d, w...)
 		}
-		v := blockView{Sec: b.Sec, Name: b.Name, Start: b.Start, Joined: b.Joined, Units: []unitView{}}
+		v := blockView{Home: b.Home, Sec: b.Sec, Name: b.Name, Start: b.Start, Joined: b.Joined, Units: []unitView{}}
 		v.Limit, v.Month = proj.Config.newbieMax(b.Joined, time.Now())
 		v.N, v.Gen, v.Fsr, v.Old = proj.blockStats(b)
 		for _, k := range b.Order {
@@ -788,6 +790,15 @@ func apply(o op) error {
 			return fmt.Errorf("%s", e)
 		}
 		b.Order = append(b.Order, key)
+	case "setSupport": // 支援：Joined＝原本所屬區域（A12／A3），空白＝取消支援
+		b := proj.findBlock(o.Sec, o.Name)
+		if b == nil || b.Name == "" {
+			return fmt.Errorf("找不到這個人")
+		}
+		if o.Joined == b.Sec {
+			return fmt.Errorf("原本所屬區域不能和目前區域一樣")
+		}
+		b.Home = o.Joined
 	case "setJoined":
 		b := proj.findBlock(o.Sec, o.Name)
 		if b != nil {

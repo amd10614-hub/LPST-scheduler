@@ -115,6 +115,7 @@ type Block struct {
 	Order  []string `json:"order"`
 	Start  string   `json:"start"`
 	Joined string   `json:"joined"` // 新人到職日（空白＝非新人）
+	Home   string   `json:"home"`   // 支援中：原本所屬區域（空白＝不是支援）。這區沒有晚交時，自動併回原區域並刪除這個欄位
 }
 
 type Notice struct {
