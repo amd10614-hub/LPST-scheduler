@@ -156,6 +156,12 @@ body.drop #main::after{content:"放開滑鼠：匯入工程管控表";position:a
 table.t tr.cq td{background:#FCD5B4}table.t tr.cs td{background:#DDEBF7}table.t tr.cr td{background:#E4D7F5}table.t tr.cy td{background:#FFF2CC}table.t tr.co td{background:#C6EFCE}table.t tr.cf td{background:#F8BBD0}table.t tr.cg td{background:#D9D9D9}
 .dz{display:inline-flex;align-items:center;gap:6px;border:2px dashed #2F5D9E;color:#2F5D9E;background:#EEF3FA;border-radius:8px;padding:4px 14px;cursor:pointer;font-weight:700}
 .dz.over{background:#2F5D9E;color:#fff}
+.xbtn{margin-left:auto;border:none;background:none;font-size:18px;line-height:1;padding:2px 6px;color:#999}.xbtn:hover{background:#fdeceb;color:#c0220f}
+#ladd{position:absolute;left:0;top:0;bottom:0;width:16px;z-index:8}
+#ladd .addc{position:absolute;left:0;top:90px;width:170px;height:190px;transform:translateX(-160px);transition:transform .2s;background:#fff;border:2px dashed #2F5D9E;border-left:none;border-radius:0 14px 14px 0;box-shadow:4px 0 18px #0003;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;color:#2F5D9E}
+#ladd .addc{opacity:0;pointer-events:none;transition:transform .2s,opacity .15s}
+#ladd:hover .addc,#ladd .addc:hover{transform:none;opacity:1;pointer-events:auto}
+#ladd .addc b{font-size:72px;line-height:1;font-weight:300}#ladd .addc span{font-size:14px;font-weight:700}
 .cpy{padding:0 6px;font-size:12px;margin-left:6px}
 #dq{padding:5px 8px;border:1px solid #bbb;border-radius:6px;width:260px}
 </style>
@@ -327,13 +333,12 @@ function render(){
     <span class="hint">選一個狀態，再點字卡套用；右鍵＝恢復無狀態；拖曳字卡＝換人／改順序</span>`:`<button onclick="toggleEdit()">編輯</button>
     <button onclick="api({op:'autosortAll',sec:'${tab}'})" title="每人依主辦催繳日由早到晚、FSR／舊機台排後面重排">依規則自動排序全部</button>
     <button onclick="api({op:'autoAssign',sec:'${tab}'})" title="把「未分配」的機台逐台分給最早做完的人">自動分配未分配機台</button>
-    <button onclick="addPerson()">＋ 新增人員</button>
     <span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="把工程管控表（.xlsx）拖到這裡，或點一下選檔">📥 拖入工程管控表</span>
     <span class="sp"></span>
     ${zoomCtl()}
     <span class="hint">共 ${bl.reduce((a,b)=>a+b.units.length,0)} 台（未交付）｜今天 ${today()}</span>`);
   const people=bl.filter(b=>b.name!=='');
-  el('main').innerHTML=(editMode?reqPanel():'')+`<div id="bw" style="padding-left:${editMode?310:0}px;padding-right:${pinned?374:0}px"><div class="board">`+people.map(colHtml).join('')+'</div></div>'+
+  el('main').innerHTML=(editMode?reqPanel():'')+`<div id="ladd" style="left:${editMode?310:0}px"><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw" style="padding-left:${editMode?310:0}px;padding-right:${pinned?374:0}px"><div class="board">`+people.map(colHtml).join('')+'</div></div>'+
    `<div id="drawer" class="${(drawerOpen||pinned)?'open':''}" onmouseenter="drawerOpen=true;this.classList.add('open')" onmouseleave="drawerOpen=false;if(!pinned)this.classList.remove('open')" ondragenter="this.classList.add('open')">
      <div class="tab">未分配 ${pool?pool.units.length:0}</div>
      <div class="inner"><div class="pinbar"><button class="pinb ${pinned?'on':''}" onclick="togglePin()" title="${pinned?'取消釘住':'釘住'}">📌</button></div>${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div></div>`;
@@ -370,7 +375,7 @@ function colHtml(b){
     <div class="hd"><h3>${isPool?'未分配':esc(b.name)}</h3>
     ${isPool?'':`${b.joined?`<span class="hint">起始</span><input type="date" value="${esc(b.start||'')}" onchange="api({op:'setStart',sec:'${b.sec}',name:'${esc(b.name)}',start:this.value})" title="空白＝用設定裡的排程起始日">`:''}
     <button onclick="api({op:'autosort',sec:'${b.sec}',name:'${esc(b.name)}'})">自動排序</button>
-    ${b.units.length?'':`<button onclick="api({op:'delPerson',sec:'${b.sec}',name:'${esc(b.name)}'})">刪除</button>`}`}
+    <button class="xbtn" onclick="delPerson('${b.sec}','${esc(b.name)}')" title="刪除 ${esc(b.name)}">✕</button>`}
     </div>
     ${isPool?'':`<div class="sub">${b.joined?`<span class="chip w">新人</span> 到職 ${esc(b.joined)}`:'<span class="hint">非新人</span>'}
       <a href="#" onclick="setJoined('${b.sec}','${esc(b.name)}','${esc(b.joined||'')}');return false">${b.joined?'修改':'設為新人'}</a>
@@ -508,8 +513,8 @@ function noticePanel(){
 function reqPanel(){
   const rs=(S.requests||[]).filter(r=>r.status==='待處理');
   return `<div id="reqp">${noticePanel()}<h3 style="margin-top:14px">變更請求 <span class="chip w">${rs.length}</span></h3>`+
-   (rs.length?rs.map(r=>`<div class="rq"><div><b>${esc(r.eq)}</b></div>
-     <div class="rqd">${r.type==='transfer'?`換人：${esc(blkName(r.from))} → <b>${esc(blkName(r.to))}</b>`:`改順序：${esc(blkName(r.from))} 第 ${(()=>{const b=S.blocks.find(x=>x.sec+'|'+x.name===r.from);const i=b?b.units.findIndex(x=>x.key===r.key):-1;return i<0?'?':i+1})()} 位 → 第 ${r.index+1} 位`}</div>
+   (rs.length?rs.map(r=>`<div class="rq"><div><b>${r.type==='addPerson'||r.type==='delPerson'?(SECN[r.to.split('|')[0]]||''):esc(r.eq)}</b></div>
+     <div class="rqd">${r.type==='addPerson'?`新增人員：<b>${esc(r.eq)}</b>${r.joined?`（新人，到職 ${esc(r.joined)}）`:''}`:r.type==='delPerson'?`刪除人員：<b>${esc(r.eq)}</b>`:r.type==='transfer'?`換人：${esc(blkName(r.from))} → <b>${esc(blkName(r.to))}</b>`:`改順序：${esc(blkName(r.from))} 第 ${(()=>{const b=S.blocks.find(x=>x.sec+'|'+x.name===r.from);const i=b?b.units.findIndex(x=>x.key===r.key):-1;return i<0?'?':i+1})()} 位 → 第 ${r.index+1} 位`}</div>
      <div class="rqd">請求者：<b>${esc(r.by)}</b>｜${esc(r.at.slice(5))}</div>
      <div class="rqd">原因：${r.reason?esc(r.reason):'<span class="hint">（未填）</span>'}</div>
      <div class="bt"><button class="pri" onclick="api({op:'approveReq',id:'${r.id}'})">核准</button><button onclick="api({op:'rejectReq',id:'${r.id}'})">退回</button></div></div>`).join(''):'<div class="hint" style="padding:8px">目前沒有待處理的請求</div>')+`</div>`;
@@ -585,14 +590,30 @@ function renderRules(){
 }
 
 function addPerson(){
-  const d=el('dlg');
+  const d=el('dlg'); const who=localStorage.getItem('who')||'';
   d.innerHTML=`<h2>新增人員（${SECN[tab]}）</h2><div class="grid" style="grid-template-columns:110px 1fr">
    <label>姓名</label><input type="text" id="ap_n">
-   <label>新人到職日</label><input type="date" id="ap_j"></div>
-   <div class="hint" style="margin-top:8px">是新人才填到職日；${S.config.newbie.map(t=>`未滿 ${t.months} 個月 ${t.max} 點以下`).join('、')}。</div>
-   <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="ap_ok">新增</button></div>`;
+   <label>新人到職日</label><input type="date" id="ap_j">
+   ${editMode?'':`<label>你的名字</label><input type="text" id="ap_by" value="${esc(who)}"><label>原因（選填）</label><input type="text" id="ap_r">`}</div>
+   <div class="hint" style="margin-top:8px">是新人才填到職日；${S.config.newbie.map(t=>`未滿 ${t.months} 個月 ${t.max} 點以下`).join('、')}。${editMode?'':'<br>一般模式會送出請求，由編輯者核准後才生效。'}</div>
+   <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="ap_ok">${editMode?'新增':'送出請求'}</button></div>`;
   d.showModal(); el('ap_n').focus();
-  el('ap_ok').onclick=()=>{const n=el('ap_n').value.trim(); if(!n){toast('請輸入姓名');return} d.close(); api({op:'addPerson',sec:tab,name:n,joined:el('ap_j').value})};
+  el('ap_ok').onclick=async()=>{const n=el('ap_n').value.trim(); if(!n){toast('請輸入姓名');return}
+    if(editMode){d.close(); api({op:'addPerson',sec:tab,name:n,joined:el('ap_j').value}); return}
+    const by=el('ap_by').value.trim(); if(!by){toast('請填寫你的名字');return} localStorage.setItem('who',by); d.close();
+    await api({op:'request',type:'addPerson',sec:tab,name:n,joined:el('ap_j').value,by,reason:el('ap_r').value.trim()}); toast('已送出請求，等待編輯者核准')};
+}
+function delPerson(sec,name){
+  const b=S.blocks.find(x=>x.sec===sec&&x.name===name);
+  if(b&&b.units.length){toast(name+' 名下還有 '+b.units.length+' 台機台，請先移走才能刪除');return}
+  const d=el('dlg'); const who=localStorage.getItem('who')||'';
+  if(editMode){ if(confirm('確定刪除 '+name+'？')) api({op:'delPerson',sec,name}); return }
+  d.innerHTML=`<h2>刪除人員：${esc(name)}</h2><div class="grid" style="grid-template-columns:110px 1fr"><label>你的名字</label><input type="text" id="dp_by" value="${esc(who)}"><label>原因（選填）</label><input type="text" id="dp_r"></div>
+   <div class="hint" style="margin-top:8px">一般模式會送出請求，由編輯者核准後才會刪除。</div>
+   <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="dp_ok">送出請求</button></div>`;
+  d.showModal();
+  el('dp_ok').onclick=async()=>{const by=el('dp_by').value.trim(); if(!by){toast('請填寫你的名字');return} localStorage.setItem('who',by); d.close();
+    await api({op:'request',type:'delPerson',sec,name,by,reason:el('dp_r').value.trim()}); toast('已送出請求，等待編輯者核准')};
 }
 function setJoined(sec,name,cur){
   const d=el('dlg');

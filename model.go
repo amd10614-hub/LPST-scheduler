@@ -390,6 +390,7 @@ type Request struct {
 	To     string `json:"to"`   // sec|name
 	Index  int    `json:"index"`
 	Reason string `json:"reason"`
+	Joined string `json:"joined"` // 新增人員：新人到職日
 	By     string `json:"by"`
 	At     string `json:"at"`
 	Status string `json:"status"` // 待處理｜已核准｜已退回

@@ -530,6 +530,37 @@ func apply(o op) error {
 			applyMark(u, o.Joined)
 		}
 	case "request":
+		if o.Type == "addPerson" || o.Type == "delPerson" { // 增減人員的請求
+			by, nm := strings.TrimSpace(o.By), strings.TrimSpace(o.Name)
+			if by == "" {
+				return fmt.Errorf("請填寫你的名字")
+			}
+			if nm == "" {
+				return fmt.Errorf("請輸入人名")
+			}
+			b := proj.findBlock(o.Sec, nm)
+			if o.Type == "addPerson" && b != nil {
+				return fmt.Errorf("%s 已經在名單裡了", nm)
+			}
+			if o.Type == "delPerson" {
+				if b == nil {
+					return fmt.Errorf("找不到這個人")
+				}
+				if len(b.Order) > 0 {
+					return fmt.Errorf("%s 名下還有機台，請先移走才能刪除", nm)
+				}
+			}
+			for _, q := range proj.Requests {
+				if q.Status == "待處理" && q.Type == o.Type && q.Eq == nm && q.To == o.Sec+"|"+nm {
+					return fmt.Errorf("已經有相同的請求在等待處理")
+				}
+			}
+			proj.Seq++
+			proj.Requests = append(proj.Requests, Request{ID: fmt.Sprintf("r%d", proj.Seq), Type: o.Type, Eq: nm, To: o.Sec + "|" + nm,
+				From: o.Sec + "|" + nm, Joined: o.Joined, Reason: strings.TrimSpace(o.Reason), By: by,
+				At: time.Now().Format("2006-01-02 15:04"), Status: "待處理"})
+			break
+		}
 		u := proj.Units[o.Key]
 		if u == nil {
 			return fmt.Errorf("找不到機台")
@@ -567,7 +598,10 @@ func apply(o op) error {
 		}
 		if o.Op == "approveReq" {
 			var e error
-			if q.Type == "transfer" {
+			if q.Type == "addPerson" || q.Type == "delPerson" {
+				sp := strings.SplitN(q.To, "|", 2)
+				e = apply(op{Op: q.Type, Sec: sp[0], Name: sp[1], Joined: q.Joined})
+			} else if q.Type == "transfer" {
 				e = apply(op{Op: "moveTo", Key: q.Key, To: q.To, Index: -1, Force: o.Force})
 			} else {
 				if b := proj.blockOf(q.Key); b == nil || b.Sec+"|"+b.Name != q.From {
