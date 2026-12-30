@@ -109,6 +109,7 @@ dialog h2{margin:0 0 12px;font-size:18px}
 .tool{font-weight:700}.tool.on{outline:3px solid #B4410A}
 
 body.em{background:#DCE6F2}
+body.em .tools .mk{display:flex;gap:8px;flex-wrap:wrap}
 body.em .tools{background:#C9D9EC;border-color:#9FB6D3}
 body.em nav button.on{background:#DCE6F2}
 body.em .col{background:#F7FAFE}
@@ -240,7 +241,7 @@ async function toggleEdit(){
       if(!t.ok && !(await askPwd())) return;
     }catch(e){ toast('無法連線到程式：'+e); return }
   }
-  editMode=!editMode; markTool=null; render();
+  editMode=!editMode; markTool=null; showMarks=false; render();
 }
 async function load(){const r=await fetch('/api/state');S=await r.json();render()}
 async function doImportFile(f){
@@ -339,7 +340,8 @@ function render(){
   const eb=el('editbtn'); eb.textContent=editMode?'完成編輯':'編輯'; eb.className=editMode?'pri':'';
   el('tools').innerHTML=(editMode?`<button onclick="api({op:'undo'})" ${S.undo?'':'disabled'} title="恢復上一個動作">↶ 恢復上一動</button>
     <button class="tool ${markTool==='lock'?'on':''}" style="background:#fff" onclick="markTool='lock';render()" title="點字卡＝鎖定／解除；鎖定的機台自動排序不會動它">🔒 鎖定排程</button>
-    ${MARKS.map(([k,n,c])=>`<button class="tool ${markTool===k?'on':''}" style="background:${c}" onclick="markTool='${k}';render()">${n}</button>`).join('')}
+    <button class="tool ${showMarks?'on':''}" style="background:#fff" onclick="toggleMarks()" title="展開／收起：自主驗證、總套驗證中、退圖、主辦催圖…等狀態">狀態變更 ${showMarks?'▴':'▾'}</button>
+    ${showMarks?`<span class="mk">`+MARKS.map(([k,n,c])=>`<button class="tool ${markTool===k?'on':''}" style="background:${c}" onclick="markTool='${k}';render()">${n}</button>`).join('')+`</span>`:''}
     <span class="sp"></span>
     ${zoomCtl()}
     <div class="eg"><button onclick="api({op:'autosortAll',sec:'${tab}'})" title="每人依主辦催繳日由早到晚、FSR／舊機台排後面重排（鎖定的不動）">依規則自動排序全部</button>
@@ -380,7 +382,8 @@ function rszStart(ev){ev.preventDefault(); const r=el('rsz'); r.classList.add('o
   const mv=e=>{NPW=Math.max(200,Math.min(700,e.clientX)); applyNpw()}; const up=()=>{document.removeEventListener('mousemove',mv);document.removeEventListener('mouseup',up);r.classList.remove('on');document.body.style.userSelect='';setNpw(NPW)};
   document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up)}
 applyNpw();
-let drawerOpen=false, editMode=false, markTool=null;
+let drawerOpen=false, editMode=false, markTool=null, showMarks=false;
+function toggleMarks(){showMarks=!showMarks; if(!showMarks&&markTool&&markTool!=='lock') markTool=null; render()}
 const MARKS=[['none','清除狀態','#FFFFFF'],['self','自主驗證','#DDEBF7'],['gt','總套驗證中','#FCD5B4'],['retreat','退圖','#E4D7F5'],['yellow','主辦催圖','#FFF2CC'],['old','舊機台','#C6EFCE'],['fsr','FSR','#F8BBD0'],['grey','職等考機台','#D9D9D9']];
 document.addEventListener('click',e=>{
   if(!editMode||!markTool) return; const c=e.target.closest('.card'); if(!c||c.classList.contains('wip')||e.target.closest('button,.badge,.isob,a')) return;
