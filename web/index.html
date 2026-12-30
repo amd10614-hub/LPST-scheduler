@@ -760,7 +760,7 @@ const wlen=s=>[...String(s)].reduce((a,c)=>a+(c.charCodeAt(0)>255?1:.55),0);
 function clip(s,n){s=String(s==null?'':s).replace(/\s+/g,' ').trim(); if(wlen(s)<=n) return s; let o='',w=0; for(const c of s){w+=c.charCodeAt(0)>255?1:.55; if(w>n-1) break; o+=c} return o+'…'}
 const ymd=d=>d?d.replace(/-/g,'/'):'';
 function statusOf(u){return u.verify==='self'?'self':u.verify==='gt'?'gt':u.grey?'grey':u.retreat?'retreat':u.yellow?'yellow':u.fsr?'fsr':(u.old||u.oldColor)?'old':''}
-function noteOf(u){const n=[...new Set(u.rows.map(r=>r.note).filter(Boolean))]; const lg=(u.logs||[]).map(l=>l.text); return [u.locked?'【鎖定】':'',...n,...lg.slice(-1)].filter(Boolean).join('；')}
+function noteOf(u){const n=[...new Set(u.rows.map(r=>r.note).filter(Boolean))]; const lg=(u.logs||[]).map(l=>l.text); return [...n,...lg.slice(-1)].filter(Boolean).join('；')}
 function isoTxt(u){return u.iso==='有'?'有':u.iso==='無'?'無'+(u.isoDue?' '+md(u.isoDue)+'交':''):'待確認'}
 function ptsTxt(u){return u.rows.map(r=>r.bs+' '+fmt(r.pts)).join('  ')}
 const wkd=()=>'日一二三四五六'[new Date().getDay()];
@@ -818,19 +818,25 @@ function buildDeck(){
     cols:[['區域',1.3,'c'],['人員',1.7,'l'],['台數',1,'c'],['總點數',1.4,'c'],['一般點數',1.4,'c'],['FSR 點數',1.4,'c'],['最晚完成',1.5,'c'],['新人',2.8,'l']],
     rows:people.map(b=>({cells:[cell(SECN[b.sec]),cell(b.name),cell(b.units.length),cell(fmt(b.gen+b.fsr)),cell(fmt(b.gen)),cell(fmt(b.fsr)),cell(b.finish?md(b.finish):''),cell(b.joined?`到職 ${b.joined}${b.limit?'（單台上限 '+b.limit+' 點）':''}`:'')]}))}));
   // 每人
-  const mcols=[['順序',.4,'c'],['狀態',1.05,'c'],['機台EQ',1.5,'l'],['Micap',1.05,'c'],['位置',.85,'c'],['BG／SG 點數',1.3,'l'],['合計',.5,'c'],['ISO',.8,'c'],['繪製期間',1.2,'c'],['預計繳交',.9,'c'],['主辦催繳',1.15,'c'],['備註',1.8,'l']];
+  const mcols=[['順序',.4,'c'],['狀態',1.05,'c'],['機台EQ',1.5,'l'],['Micap',1.05,'c'],['位置',.85,'c'],['BG／SG 點數',1.3,'l'],['合計',.5,'c'],['ISO',.8,'c'],['繪製期間',1.2,'c'],['預計繳交',.9,'c'],['主辦催繳',1.4,'c'],['備註',1.55,'l']];
   const mrow=(u,i,noDue)=>{
-    const st=statusOf(u), fill=STATUS_FILL[st]||'#FFFFFF'; const dc=(u.verify||noDue)?'':dueCls(u.end);
+    const st=statusOf(u), wip=u.prog==='wip', fill=wip?'#F2F2F2':(STATUS_FILL[st]||'#FFFFFF'); const dc=(u.verify||noDue)?'':dueCls(u.end);
     const due=cell(u.end?md(u.end):'',{bold:true,fill:dc==='dOver'?'#FFFF00':null,color:dc==='dToday'?'#FF0000':dc==='dWeek'?'#0070C0':dc==='dOver'?'#000000':null});
     const del=u.hasDelay?(u.delay>0?cell(md(u.turn14)+' 晚'+u.delay+'天',{color:'#C0220F'}):cell(md(u.turn14)+' 提早'+(-u.delay)+'天')):cell(u.turn?md(addDays(u.turn,14)):'');
-    return {fill,cells:[cell(i+1),cell(STATUS_TXT[st]||''),cell(u.eq,{bold:true}),cell(u.micap),cell(clip(u.loc,8)),cell(ptsTxt(u)),cell(fmt(u.totalPts)),cell(isoTxt(u),{color:u.iso==='無'?'#C0220F':null}),
-      cell(u.start?md(u.start)+'～'+md(u.end):''),due,del,cell(clip(noteOf(u),30),{size:9})]}};
+    return {fill,cells:[cell(i+1),cell(wip?'未完工':(STATUS_TXT[st]||'')),cell(u.eq,{bold:true}),cell(u.micap),cell(clip(u.loc,8)),cell(ptsTxt(u)),cell(fmt(u.totalPts)),cell(isoTxt(u),{color:u.iso==='無'?'#C0220F':null}),
+      cell(u.start?md(u.start)+'～'+md(u.end):''),due,del,cell(clip((wip?`配管${pc(u.pipeP)}／測試${pc(u.testP)}　`:'')+noteOf(u),30),{size:9})]}};
   people.forEach(b=>{
     if(!b.units.length) return;
-    const noIso=b.units.map((u,i)=>u.iso==='無'?(i+1):null).filter(x=>x);
-    slides.push(...tableSlides({title:b.name,tag:'優先竣工（重要急迫）',meta:`${SECN[b.sec]}｜共 ${b.units.length} 台｜${fmt(b.gen+b.fsr)} 點｜最晚完成 ${b.finish?md(b.finish):'—'}${b.joined?'｜新人（到職 '+b.joined+'）':''}`,
-      cols:mcols,rows:b.units.map((u,i)=>mrow(u,i)),
-      note:noIso.length?`說明：項次 ${noIso.join('、')} 無 ISO 圖，請依據現場勘驗協助竣工完成，完成期限已同步 ×2 倍時間為交期。`:''}));
+    const doneU=b.units.filter(u=>u.prog!=='wip'), wipU=b.units.filter(u=>u.prog==='wip');
+    const meta=`${SECN[b.sec]}｜共 ${b.units.length} 台｜${fmt(b.gen+b.fsr)} 點｜最晚完成 ${b.finish?md(b.finish):'—'}${b.joined?'｜新人（到職 '+b.joined+'）':''}`;
+    const grp=(list,start,tag,color,m)=>{
+      if(!list.length) return;
+      const noIso=list.map((u,i)=>u.iso==='無'?(start+i+1):null).filter(x=>x);
+      slides.push(...tableSlides({title:b.name,tag,tagColor:color,meta:m,cols:mcols,rows:list.map((u,i)=>mrow(u,start+i)),
+        note:noIso.length?`說明：項次 ${noIso.join('、')} 無 ISO 圖，請依據現場勘驗協助竣工完成，完成期限已同步 ×2 倍時間為交期。`:''}));
+    };
+    grp(doneU,0,'優先竣工（已完工）','#C0220F',meta+`｜已完工 ${doneU.length} 台`);
+    grp(wipU,doneU.length,'預排竣工（尚未完工）','#8A3200',`${SECN[b.sec]}｜預排 ${wipU.length} 台，施工完成後才正式開始竣工`);
   });
   // 已繳交
   const sub=subList();
