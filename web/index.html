@@ -308,8 +308,7 @@ function render(){
   const pool=bl.find(b=>b.name==='');
   el('tools').innerHTML=(editMode?`<button class="pri" onclick="toggleEdit()">完成</button>
     <button onclick="api({op:'undo'})" ${S.undo?'':'disabled'} title="恢復上一個動作">↶ 恢復上一動</button>
-    <button class="tool ${markTool==='yellow'?'on':''}" style="background:#FFF2CC" onclick="markTool='yellow';render()">主辦催圖</button>
-    <button class="tool ${markTool==='fsr'?'on':''}" style="background:#F8BBD0" onclick="markTool='fsr';render()">FSR</button>
+    ${MARKS.map(([k,n,c])=>`<button class="tool ${markTool===k?'on':''}" style="background:${c}" onclick="markTool='${k}';render()">${n}</button>`).join('')}
     <span class="sp"></span>
     ${zoomCtl()}
     <span class="hint">選一個狀態，再點字卡套用；右鍵＝恢復無狀態；拖曳字卡＝換人／改順序</span>`:`<button onclick="toggleEdit()">編輯</button>
@@ -336,6 +335,7 @@ function toggleMenu(e){e.stopPropagation();el('menu').classList.toggle('on')}
 function closeMenu(){el('menu').classList.remove('on')}
 document.addEventListener('click',()=>{const m=el('menu'); if(m) m.classList.remove('on')});
 let drawerOpen=false, editMode=false, markTool='yellow';
+const MARKS=[['self','自主驗證','#DDEBF7'],['gt','總套驗證中','#FCD5B4'],['retreat','退圖','#E4D7F5'],['yellow','主辦催圖','#FFF2CC'],['old','舊機台','#C6EFCE'],['fsr','FSR','#F8BBD0'],['grey','職等考機台','#D9D9D9']];
 document.addEventListener('click',e=>{
   if(!editMode) return; const c=e.target.closest('.card'); if(!c||c.classList.contains('wip')||e.target.closest('button,.badge,.isob,a')) return;
   api({op:'setMark',key:c.dataset.key,joined:markTool});

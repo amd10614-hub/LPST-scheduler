@@ -548,13 +548,29 @@ func apply(o op) error {
 		if u == nil {
 			return fmt.Errorf("找不到機台")
 		}
+		// 狀態互斥：先全部清掉，再套選到的那一個
+		u.Yellow, u.Retreat, u.Grey, u.FSROv, u.OldOv = false, false, false, "no", "no"
+		if u.Verify != "" && o.Joined != "self" && o.Joined != "gt" {
+			u.Verify, u.GtAt = "", ""
+		}
 		switch o.Joined {
 		case "yellow":
-			u.Yellow, u.FSROv = true, "no"
+			u.Yellow = true
 		case "fsr":
-			u.Yellow, u.FSROv = false, "yes"
-		default:
-			u.Yellow, u.FSROv = false, "no"
+			u.FSROv = "yes"
+		case "retreat":
+			u.Retreat = true
+		case "grey":
+			u.Grey = true
+		case "old":
+			u.OldOv = "yes"
+		case "self":
+			u.Verify, u.GtAt = "self", ""
+		case "gt":
+			u.Verify = "gt"
+			if u.GtAt == "" {
+				u.GtAt = time.Now().Format("2006-01-02")
+			}
 		}
 	case "setIso":
 		u := proj.Units[o.Key]

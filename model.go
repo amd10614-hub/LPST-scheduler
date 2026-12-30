@@ -80,6 +80,7 @@ type Unit struct {
 	Retreat       bool    `json:"retreat"`
 	ISO           string  `json:"iso"`
 	ISODue        string  `json:"isoDue"`
+	OldOv         string  `json:"oldOv"` // 舊機台手動指定 yes／no
 	FSROv         string  `json:"fsrOv"` // ""＝依名單判定；yes／no＝手動指定
 	MinStart      string  `json:"minStart"`
 	FixStart      string  `json:"fixStart"`
@@ -151,8 +152,19 @@ func inList(l []string, s string) bool {
 
 var micapFSR = regexp.MustCompile(`^\d{6}_\d+$`)
 
-func (u *Unit) IsOld(c *Config) bool { return inList(c.OldList, u.Eq) }
+func (u *Unit) IsOld(c *Config) bool {
+	switch u.OldOv {
+	case "yes":
+		return true
+	case "no":
+		return false
+	}
+	return inList(c.OldList, u.Eq)
+}
 func (u *Unit) IsOldColor(c *Config) bool {
+	if u.OldOv != "" {
+		return false
+	}
 	return inList(c.OldColorList, u.Eq)
 }
 func (u *Unit) IsFSR(c *Config) bool {
