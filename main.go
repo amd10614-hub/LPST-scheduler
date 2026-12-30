@@ -90,8 +90,10 @@ var (
 // 預設共用資料夾：建置時用 -ldflags "-X main.defaultShared=路徑" 帶入；沒帶就只用 exe 旁或「資料路徑.txt」
 var defaultShared = ""
 
+const dataName = "排程資料.xlsx"
+
 func resolveSavePath() string {
-	p := filepath.Join(exeDir, "排程專案.json")
+	p := filepath.Join(exeDir, dataName)
 	if _, e := os.Stat(filepath.Join(exeDir, "資料路徑.txt")); e != nil && defaultShared != "" {
 		if st, err := os.Stat(defaultShared); err == nil && st.IsDir() { // 公共槽連得到：記成資料路徑，之後換版也沿用
 			os.WriteFile(filepath.Join(exeDir, "資料路徑.txt"), []byte(defaultShared+"\r\n"), 0644)
@@ -107,7 +109,7 @@ func resolveSavePath() string {
 			if strings.HasSuffix(strings.ToLower(ln), ".json") {
 				p = ln
 			} else {
-				p = filepath.Join(ln, "排程專案.json")
+				p = filepath.Join(ln, dataName)
 			}
 			break
 		}
@@ -131,20 +133,32 @@ func refresh() bool {
 		return false
 	}
 	for i := 0; i < 3; i++ {
-		b, err := os.ReadFile(savePath)
-		if err == nil {
-			var p Project
-			if json.Unmarshal(b, &p) == nil && p.Units != nil {
-				ensurePools(&p)
-				proj = &p
-				undoStack = nil
-				lastMod, lastSize = st.ModTime(), st.Size()
-				return true
-			}
+		if p, err := loadProject(savePath); err == nil && p.Units != nil {
+			ensurePools(p)
+			proj = p
+			undoStack = nil
+			lastMod, lastSize = st.ModTime(), st.Size()
+			return true
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
 	return false
+}
+
+// 依副檔名讀取：.xlsx（預設）或舊的 .json
+func loadProject(path string) (*Project, error) {
+	if strings.HasSuffix(strings.ToLower(path), ".json") {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		var p Project
+		if err := json.Unmarshal(b, &p); err != nil {
+			return nil, err
+		}
+		return &p, nil
+	}
+	return importXlsx(path)
 }
 
 func lockShared() func() {
@@ -163,25 +177,35 @@ func lockShared() func() {
 	return func() {}
 }
 
-func save() {
+func save() error {
 	if savePath == "" || proj == nil {
-		return
+		return nil
 	}
 	host, _ := os.Hostname()
 	proj.UpdatedAt, proj.UpdatedBy = time.Now().Format("2006-01-02 15:04:05"), host
-	b, _ := json.MarshalIndent(proj, "", " ")
-	tmp := savePath + ".tmp"
-	if os.WriteFile(tmp, b, 0644) == nil {
-		if os.Rename(tmp, savePath) != nil {
-			os.Remove(savePath)
-			if os.Rename(tmp, savePath) != nil {
-				os.WriteFile(savePath, b, 0644)
-			}
+	if strings.HasSuffix(strings.ToLower(savePath), ".json") {
+		b, _ := json.MarshalIndent(proj, "", " ")
+		tmp := savePath + ".tmp"
+		if err := os.WriteFile(tmp, b, 0644); err != nil {
+			return err
 		}
-	} else {
-		os.WriteFile(savePath, b, 0644)
+		if err := os.Rename(tmp, savePath); err != nil {
+			return err
+		}
+		statMark()
+		return nil
+	}
+	tmp := filepath.Join(filepath.Dir(savePath), "~排程暫存.xlsx")
+	if err := proj.exportXlsx(tmp); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, savePath); err != nil {
+		os.Remove(tmp)
+		return fmt.Errorf("存檔失敗：檔案可能正被 Excel 開啟或沒有寫入權限，請關閉後再試")
 	}
 	statMark()
+	return nil
 }
 
 type unitView struct {
@@ -696,12 +720,16 @@ func main() {
 	exe, _ := os.Executable()
 	exeDir = filepath.Dir(exe)
 	savePath = resolveSavePath()
-	if b, err := os.ReadFile(savePath); err == nil {
-		var p Project
-		if json.Unmarshal(b, &p) == nil && p.Units != nil {
-			ensurePools(&p)
-			proj = &p
+	if _, e := os.Stat(savePath); e != nil { // 新位置還沒有 Excel：若有舊的 JSON 就轉過來
+		old := filepath.Join(filepath.Dir(savePath), "排程專案.json")
+		if p, err := loadProject(old); err == nil && p.Units != nil {
+			ensurePools(p)
+			proj = p
+			save()
 		}
+	} else if p, err := loadProject(savePath); err == nil && p.Units != nil {
+		ensurePools(p)
+		proj = p
 	}
 	if proj == nil {
 		proj = loadDefault()
@@ -763,11 +791,18 @@ func main() {
 			jsonOut(w, map[string]interface{}{"error": err.Error(), "state": buildState()})
 			return
 		}
+		if err := save(); err != nil {
+			var p Project
+			if json.Unmarshal(snap, &p) == nil {
+				proj = &p
+			}
+			jsonOut(w, map[string]interface{}{"error": err.Error(), "state": buildState()})
+			return
+		}
 		undoStack = append(undoStack, snap)
 		if len(undoStack) > 60 {
 			undoStack = undoStack[1:]
 		}
-		save()
 		jsonOut(w, map[string]interface{}{"state": buildState()})
 	})
 	mux.HandleFunc("/api/datapath", func(w http.ResponseWriter, r *http.Request) {
@@ -788,8 +823,12 @@ func main() {
 			savePath = np
 			lastMod, lastSize = time.Time{}, 0
 			refresh()
-		} else { // 新位置還沒有資料：把目前的資料放過去
+		} else { // 新位置還沒有資料：有舊的 JSON 就轉過來，否則把目前的資料放過去
 			savePath = np
+			if p, err := loadProject(filepath.Join(filepath.Dir(np), "排程專案.json")); err == nil && p.Units != nil {
+				ensurePools(p)
+				proj = p
+			}
 			save()
 			if _, err := os.Stat(np); err != nil {
 				jsonOut(w, map[string]interface{}{"error": "這個位置無法寫入，請確認資料夾存在、有寫入權限"})

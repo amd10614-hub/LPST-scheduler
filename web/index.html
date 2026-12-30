@@ -237,7 +237,7 @@ function dataDlg(){
   d.innerHTML=`<h2>資料位置（共用）</h2><p class="hint">目前：<br><b style="word-break:break-all">${esc(S.dataPath)}</b></p>
    <p>要讓大家看到同一份最新資料，請把這裡改成公共槽的資料夾，例如：<br><code>Z:\\排程</code> 或 <code>\\\\伺服器\\公共槽\\排程</code></p>
    <div class="grid" style="grid-template-columns:70px 1fr"><label>資料夾</label><input type="text" id="dp" placeholder="留空＝放在 exe 旁"></div>
-   <p class="hint">若該資料夾已經有「排程專案.json」，會直接使用那份（不會覆蓋）；沒有的話，會把目前的資料放過去。每位同事都要在自己的電腦設定一次。</p>
+   <p class="hint">資料會存成該資料夾裡的「排程資料.xlsx」。若已經有這個檔，會直接使用那份（不會覆蓋）；沒有的話，會把目前的資料放過去。每位同事都要在自己的電腦設定一次。</p>
    <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="dp_ok">套用</button></div>`;
   d.showModal();
   el('dp_ok').onclick=async()=>{const path=el('dp').value; d.close(); const r=await fetch('/api/datapath',{method:'POST',body:JSON.stringify({path})}); const j=await r.json(); if(j.error){toast(j.error);return} S=j.state; render(); toast('資料位置已更新')};
