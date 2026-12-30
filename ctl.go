@@ -16,7 +16,7 @@ const fsrSheet = "美光FSR"
 
 // 工程管控表 → 未分配。回傳 (新增台數, 其中完工, 其中未完工, 更新進度台數)
 type ctlResult struct {
-	Added, Done, Wip, Updated, Skipped, TurnUpd, Resorted int
+	Added, Done, Wip, Updated, Skipped, TurnUpd, Resorted, Dolls int
 }
 
 func serialDate(s string) string {
@@ -206,10 +206,36 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 		}
 		return ft
 	}
+	// 娃娃機（SN2PL 開頭）不用畫圖：不匯入，已在排程裡（還沒交付）的也移除
+	for k, u := range p.Units {
+		if !u.Delivered && isDollEq(u.Eq) {
+			for _, b := range p.Blocks {
+				var no []string
+				for _, x := range b.Order {
+					if x != k {
+						no = append(no, x)
+					}
+				}
+				b.Order = no
+			}
+			delete(p.Units, k)
+			res.Dolls++
+		}
+	}
 	for ri := 4; ri < len(all); ri++ {
 		r := all[ri]
 		eq := get(r, cEQ)
 		if eq == "" || eq == "EQ ID" {
+			continue
+		}
+		if isDollEq(eq) {
+			if byEq[eq] == nil {
+				if bg, _ := fnum(get(r, cBG)); bg > 0 {
+					res.Dolls++
+				} else if sg, _ := fnum(get(r, cSG)); sg > 0 {
+					res.Dolls++
+				}
+			}
 			continue
 		}
 		var notes []string
@@ -230,7 +256,7 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 		note = strings.NewReplacer("\r", "", "\n", " ").Replace(note)
 		pp, ok1 := fnum(get(r, cPipe))
 		tp, ok2 := fnum(get(r, cTest))
-		done := false
+		done, have := false, ok1 && ok2
 		if ok1 && ok2 {
 			done = pp >= 0.9999 && tp >= 0.9999
 		} else { // 主機台沒有進度（NA）：看其他有進度的群組是否都 100%
@@ -249,6 +275,10 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 				}
 			}
 			done = n > 0 && all100
+			have = n > 0
+		}
+		if !have { // 管控表沒有進度資料（NA）：記成 -1，畫面顯示「無進度資料」
+			pp, tp = -1, -1
 		}
 		if u := byEq[eq]; u != nil { // 排程裡已有：順序不動，只依機台碼更新 Turn Over；若還在未分配且鎖定，更新進度
 			if t := pickTurn(u, serialDate(get(r, cTurn))); t != "" && t != u.Turn && !u.Delivered {
@@ -456,4 +486,8 @@ func (p *Project) finishUnit(u *Unit, b *Block) {
 	}
 	u.Delivered, u.Person, u.Sec = true, b.Name, b.Sec
 	p.removeFromBlocks(u.Key)
+}
+
+func isDollEq(eq string) bool {
+	return strings.HasPrefix(strings.ToUpper(strings.TrimSpace(eq)), "SN2PL")
 }
