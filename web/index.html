@@ -357,6 +357,7 @@ function render(){
     ${zoomCtl()}
     <div class="eg"><button onclick="api({op:'autosortAll',sec:'${tab}'})" title="每人依主辦催繳日由早到晚、FSR／舊機台排後面重排（鎖定的不動）">依規則自動排序全部</button>
     <span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="把工程管控表（.xlsx）拖到這裡，或點一下選檔">📥 拖入工程管控表</span>
+    <button onclick="addByText()" title="貼上通知文字，自動辨認並新增機台">＋ 新增機台</button>
     <button onclick="openSettings()">設定</button>
     <span class="hint">選一個狀態，再點字卡套用；右鍵＝取消選擇；「清除狀態」可把字卡恢復成無狀態；拖曳字卡＝換人／改順序</span></div>`:`<div id="lgi" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;flex:1">${LG}</div>
     <button style="align-self:center;padding:4px 10px" onclick="toggleView()" title="切換字卡顯示：完整資訊／簡單資訊（只顯示機台碼、日期）">顯示：${simple?'簡單':'完整'}</button>
@@ -664,6 +665,51 @@ function delPerson(sec,name){
   el('dp_ok').onclick=async()=>{const by=el('dp_by').value.trim(); if(!by){toast('請填寫你的名字');return} localStorage.setItem('who',by); d.close();
     await api({op:'request',type:'delPerson',sec,name,by,reason:el('dp_r').value.trim()}); toast('已送出請求，等待編輯者核准')};
 }
+// 貼上通知文字 → 自動辨認新增機台
+function parseAddText(t){
+  const lines=t.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); const r={eq:'',micap:'',bs:[],ver:'',person:'',note:[],date:''};
+  for(const ln of lines){
+    let m;
+    if(!r.date&&(m=ln.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/))){r.date=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');continue}
+    if(!r.eq&&(m=ln.match(/(\d{6,8})\s+([A-Za-z][A-Za-z0-9_\-]{5,})(.*)$/))){
+      r.micap=m[1]; r.eq=m[2].toUpperCase(); const rest=m[3].toUpperCase();
+      if(/BG/.test(rest)) r.bs.push('BG'); if(/SG/.test(rest)) r.bs.push('SG');
+      const v=rest.match(/V(\d+)/); if(v) r.ver='V'+v[1]; continue}
+    if((m=ln.match(/(?:加到|加入|加給|給|交給|分給|排給|排到|轉給)\s*([^\s，,。]+)/))&&!/銳澤|帆宣/.test(m[1])){r.person=m[1]; continue}
+    r.note.push(ln);
+  }
+  return r;
+}
+function findPerson(name){ if(!name) return null; const bl=S.blocks.filter(b=>b.name);
+  return bl.find(b=>b.name===name)||bl.find(b=>b.name.includes(name)||name.includes(b.name))||null }
+function addByText(){
+  const d=el('dlg');
+  d.innerHTML=`<h2>新增機台（貼上文字）</h2>
+   <div class="hint" style="margin-bottom:6px">貼上像這樣的文字，程式自動辨認機台碼、Micap、BG／SG、版本、要加給誰：</div>
+   <pre style="background:#f4f6fb;border-radius:8px;padding:8px;font-size:12px;margin:0 0 8px">2026/12/30\n2091813 KTINLP4400 BG V2\n退圖後回圖給銳澤總套\n這台加到 湘庭</pre>
+   <textarea id="at_t" style="width:100%;height:120px;box-sizing:border-box;font-size:14px;padding:8px" placeholder="貼上文字…"></textarea>
+   <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="at_ok">辨認</button></div>`;
+  d.showModal(); el('at_t').focus();
+  el('at_ok').onclick=()=>{
+    const r=parseAddText(el('at_t').value);
+    if(!r.eq){toast('辨認不到機台碼，請確認有「Micap 機台碼」那一行（例如 2091813 KTINLP4400 BG V2）');return}
+    const pb=findPerson(r.person);
+    if(r.person&&!pb){toast('找不到人員「'+r.person+'」，請確認名字（或先新增人員）');return}
+    const note=r.note.join('；'); const retreat=/退圖/.test(note)||(r.ver&&r.ver!=='V1');
+    const bsList=r.bs.length?r.bs:['BG'];
+    // 已在「已完成」→ 直接退圖給他
+    const dl=S.delivered.find(x=>x.eq===r.eq&&(!r.micap||x.micap===r.micap))||S.delivered.find(x=>x.eq===r.eq);
+    if(dl&&pb){
+      const name=dl.rows.length>1&&bsList.length===1?bsList[0]:'';
+      if(confirm(`${r.eq} 在「已完成」裡：${name||'整台'}退圖給 ${pb.name}（${SECN[pb.sec]}），回到他的排程最後面變成退圖（紫色）？`)){d.close();api({op:'undeliver',key:dl.key,name,to:pb.sec+'|'+pb.name});toast('已加到 '+pb.name+'（退圖）')}
+      return}
+    // 已在排程裡
+    for(const b of S.blocks){const x=b.units.find(u=>u.eq===r.eq&&(!r.micap||u.micap===r.micap)); if(x){toast(r.eq+' 已經在「'+(b.name||'未分配')+'」的排程裡，不重複新增（要換人請拖曳）');return}}
+    d.close();
+    editUnit(null,null,{eq:r.eq,micap:r.micap,rows:bsList.map(b=>({bs:b,pts:0,note:note})),retreat,to:pb?pb.sec+'|'+pb.name:''});
+    toast('已辨認：'+r.eq+'　請補上點數與位置，按「新增」');
+  };
+}
 function retreatDlg(key,name){
   const u=S.delivered.find(x=>x.key===key); if(!u) return;
   const def=(u.sec||'')+'|'+(u.person||'');
@@ -705,15 +751,15 @@ function deliver(key){
 
 function findUnit(key){for(const b of S.blocks)for(const u of b.units)if(u.key===key)return [u,b];return [null,null]}
 const curMark=u=>u.verify==='self'?'self':u.verify==='gt'?'gt':u.grey?'grey':u.retreat?'retreat':u.yellow?'yellow':u.fsr?'fsr':(u.old||u.oldColor)?'old':'';
-function editUnit(key,target){
+function editUnit(key,target,pre){
   const isNew=!key; let u,b;
-  if(isNew){u={eq:'',micap:'',loc:'',turn:'',due0:'',rows:[{bs:'BG',pts:0,note:''}],yellow:false,grey:false,retreat:false,iso:'',minStart:'',fixStart:'',fixEnd:'',daysOverride:0}}
+  if(isNew){u={eq:'',micap:'',loc:'',turn:'',due0:'',rows:[{bs:'BG',pts:0,note:''}],yellow:false,grey:false,retreat:false,iso:'',minStart:'',fixStart:'',fixEnd:'',daysOverride:0}; if(pre) u=Object.assign(u,pre)}
   else [u,b]=findUnit(key);
   const bg=u.rows.find(r=>r.bs==='BG'), sg=u.rows.find(r=>r.bs==='SG');
-  const people=S.blocks.filter(x=>x.sec===(isNew?tab:b.sec));
+  const people=S.blocks.filter(x=>pre&&pre.to?true:x.sec===(isNew?tab:b.sec));
   const d=el('dlg');
   d.innerHTML=`<h2>${isNew?'新增機台':'編輯 '+esc(u.eq)}</h2><div class="grid">
-   ${isNew?`<label>人員</label><select id="f_to">${people.map(x=>`<option value="${esc(x.sec+'|'+x.name)}">${x.name===''?'未分配':esc(x.name)}</option>`).join('')}</select>`:''}
+   ${isNew?`<label>人員</label><select id="f_to">${people.map(x=>`<option value="${esc(x.sec+'|'+x.name)}" ${pre&&pre.to===x.sec+'|'+x.name?'selected':''}>${pre&&pre.to?(SECN[x.sec]+'｜'):''}${x.name===''?'未分配':esc(x.name)}</option>`).join('')}</select>`:''}
    <label>機台EQ</label><input type="text" id="f_eq" value="${esc(u.eq)}" ${isNew?'':'disabled'}>
    <label>Micap No.</label><input type="text" id="f_micap" value="${esc(u.micap)}">
    <label>位置</label><input type="text" id="f_loc" value="${esc(u.loc)}" placeholder="例如 A1-3F">
