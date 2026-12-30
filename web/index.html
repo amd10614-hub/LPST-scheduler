@@ -215,10 +215,10 @@ function pwdDlg(){
 async function load(){const r=await fetch('/api/state');S=await r.json();render()}
 async function doImport(inp){
   const f=inp.files[0]; if(!f) return;
-  const fd=new FormData(); fd.append('file',f);
-  const r=await fetch('/api/import',{method:'POST',headers:{'X-Token':TOKEN},body:fd}); const j=await r.json();
-  inp.value='';
-  if(j.error==='NEEDPWD'){ if(await askPwd()){ toast('已驗證，請重新選擇檔案匯入') } return }
+  const send=async()=>{const fd=new FormData(); fd.append('file',f);
+    const r=await fetch('/api/import',{method:'POST',headers:{'X-Token':TOKEN},body:fd}); return r.json()};
+  let j=await send(); inp.value='';
+  if(j.error==='NEEDPWD'){ if(!(await askPwd())) return; j=await send(); }
   if(j.error){toast(j.error);return}
   S=j.state; render(); toast('已匯入：'+f.name);
 }

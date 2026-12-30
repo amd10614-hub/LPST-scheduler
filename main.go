@@ -223,7 +223,7 @@ type blockView struct {
 func buildState() map[string]interface{} {
 	proj.Config.Newbie = proj.Config.newbieTable()
 	sc := proj.schedule()
-	var bv []blockView
+	bv := []blockView{}
 	for _, b := range proj.Blocks {
 		v := blockView{Sec: b.Sec, Name: b.Name, Start: b.Start, Joined: b.Joined, Units: []unitView{}}
 		v.Limit, v.Month = proj.Config.newbieMax(b.Joined, time.Now())
@@ -242,7 +242,7 @@ func buildState() map[string]interface{} {
 		}
 		bv = append(bv, v)
 	}
-	var del []*Unit
+	del := []*Unit{}
 	for _, u := range proj.Units {
 		if u.Delivered {
 			del = append(del, u)
