@@ -166,6 +166,7 @@ table.t tr.cq td{background:#FCD5B4}table.t tr.cs td{background:#DDEBF7}table.t 
 #ladd:hover .edge{display:none}
 #bw{transition:padding-left .2s;padding-left:var(--base,0px)}
 #ladd:hover ~ #bw{padding-left:calc(var(--base,0px) + 372px)!important}
+.tools .eg{display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-basis:100%}
 .cpy{padding:0 6px;font-size:12px;margin-left:6px}
 #dq{padding:5px 8px;border:1px solid #bbb;border-radius:6px;width:260px}
 </style>
@@ -177,17 +178,15 @@ table.t tr.cq td{background:#FCD5B4}table.t tr.cs td{background:#DDEBF7}table.t 
 <span style="flex:1"></span>
 <span class="hint" id="sync" style="color:#aab"></span>
 
-<span class="menu"><button onclick="toggleMenu(event)">更多 ▾</button>
+<button id="editbtn" onclick="toggleEdit()">編輯</button>
+<span class="menu"><button onclick="toggleMenu(event)">匯出 ▾</button>
  <div id="menu">
-  <button onclick="el('ctlfile').click();closeMenu()">匯入工程管控表…</button>
-  <button onclick="el('file').click();closeMenu()">匯入 Excel／專案檔</button>
-  <button onclick="location.href='/api/export.xlsx';closeMenu()">匯出 Excel</button>
-  <button onclick="location.href='/api/project.json';closeMenu()">匯出專案檔</button>
-  <button onclick="closeMenu();openSettings()">設定</button>
-  <button onclick="closeMenu();doReset()">清空專案</button>
+  <button onclick="location.href='/api/project.json';closeMenu()">專案檔</button>
+  <button onclick="location.href='/api/export.xlsx';closeMenu()">Excel</button>
+  <button onclick="closeMenu();exportPdf()">PDF</button>
+  <button onclick="closeMenu();exportPpt()">PPT</button>
  </div></span>
-<input type="file" id="file" accept=".xlsx,.json" style="display:none" onchange="doImport(this)">
-<input type="file" id="ctlfile" accept=".xlsx" style="display:none" onchange="ctlDlg(this.files[0]);this.value=''">
+<input type="file" id="ctlfile" accept=".xlsx,.json" style="display:none" onchange="handleFile(this.files[0]);this.value=''">
 <button onclick="quit()">結束程式</button>
 </header>
 <div class="tools" id="tools"></div>
@@ -243,14 +242,20 @@ async function toggleEdit(){
   editMode=!editMode; render();
 }
 async function load(){const r=await fetch('/api/state');S=await r.json();render()}
-async function doImport(inp){
-  const f=inp.files[0]; if(!f) return;
+async function doImportFile(f){
   const send=async()=>{const fd=new FormData(); fd.append('file',f);
     const r=await fetch('/api/import',{method:'POST',headers:{'X-Token':TOKEN},body:fd}); return r.json()};
-  let j=await send(); inp.value='';
+  let j=await send();
   if(j.error==='NEEDPWD'){ if(!(await askPwd())) return; j=await send(); }
   if(j.error){toast(j.error);return}
-  S=j.state; render(); toast('已匯入：共 '+j.units+' 台（已完成 '+j.delivered+'、未交付 '+(j.units-j.delivered)+'）');
+  S=j.state; render(); toast('已匯入專案檔：共 '+j.units+' 台（已完成 '+j.delivered+'、未交付 '+(j.units-j.delivered)+'）');
+}
+async function handleFile(f){
+  if(!f) return;
+  let j; try{ const fd=new FormData(); fd.append('file',f); j=await fetch('/api/sniff',{method:'POST',body:fd}).then(r=>r.json()) }catch(e){toast('讀取檔案失敗：'+e);return}
+  if(j.kind==='ctl') ctlDlg(f);
+  else if(j.kind==='project'){ if(confirm('「'+f.name+'」是排程專案檔。\n匯入會取代目前所有資料（程式每天第一次存檔前會自動備份）。\n\n要匯入嗎？')) doImportFile(f) }
+  else toast('不認得這個檔案：請拖入專案檔（.json／排程資料.xlsx）或工程管控表（.xlsx）');
 }
 function ctlDlg(f){
   if(!f) return; const d=el('dlg'); const cut=localStorage.getItem('cutoff')||'2026-10-01';
@@ -278,7 +283,7 @@ addEventListener('dragenter',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].in
 addEventListener('dragleave',e=>{if(dropN>0&&--dropN===0)document.body.classList.remove('drop')});
 addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
 addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length){e.preventDefault();dropN=0;document.body.classList.remove('drop');const f=e.dataTransfer.files[0];
-  if(/\.xlsx$/i.test(f.name)) ctlDlg(f); else toast('請拖入工程管控表（.xlsx）')}});
+  handleFile(f)}});
 async function checkUpd(){
   toast('檢查更新中…');
   let j; try{ j=await fetch('/api/update').then(r=>r.json()) }catch(e){toast('檢查失敗：'+e);return}
@@ -329,17 +334,17 @@ function render(){
   if(tab==='rules') return renderRules();
   const bl=S.blocks.filter(b=>b.sec===tab);
   const pool=bl.find(b=>b.name==='');
-  el('tools').innerHTML=(editMode?`<button class="pri" onclick="toggleEdit()">完成</button>
-    <button onclick="api({op:'undo'})" ${S.undo?'':'disabled'} title="恢復上一個動作">↶ 恢復上一動</button>
+  const eb=el('editbtn'); eb.textContent=editMode?'完成編輯':'編輯'; eb.className=editMode?'pri':'';
+  el('tools').innerHTML=(editMode?`<button onclick="api({op:'undo'})" ${S.undo?'':'disabled'} title="恢復上一個動作">↶ 恢復上一動</button>
     <button class="tool ${markTool==='lock'?'on':''}" style="background:#fff" onclick="markTool='lock';render()" title="點字卡＝鎖定／解除；鎖定的機台自動排序不會動它">🔒 鎖定排程</button>
     ${MARKS.map(([k,n,c])=>`<button class="tool ${markTool===k?'on':''}" style="background:${c}" onclick="markTool='${k}';render()">${n}</button>`).join('')}
     <span class="sp"></span>
     ${zoomCtl()}
-    <span class="hint">選一個狀態，再點字卡套用；右鍵＝恢復無狀態；拖曳字卡＝換人／改順序</span>`:`<button onclick="toggleEdit()">編輯</button>
-    <button onclick="api({op:'autosortAll',sec:'${tab}'})" title="每人依主辦催繳日由早到晚、FSR／舊機台排後面重排">依規則自動排序全部</button>
+    <div class="eg"><button onclick="api({op:'autosortAll',sec:'${tab}'})" title="每人依主辦催繳日由早到晚、FSR／舊機台排後面重排（鎖定的不動）">依規則自動排序全部</button>
     <button onclick="api({op:'autoAssign',sec:'${tab}'})" title="把「未分配」的機台逐台分給最早做完的人">自動分配未分配機台</button>
     <span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="把工程管控表（.xlsx）拖到這裡，或點一下選檔">📥 拖入工程管控表</span>
-    <span class="sp"></span>
+    <button onclick="openSettings()">設定</button>
+    <span class="hint">選一個狀態，再點字卡套用；右鍵＝恢復無狀態；拖曳字卡＝換人／改順序</span></div>`:`<span class="sp"></span>
     ${zoomCtl()}
     <span class="hint">共 ${bl.reduce((a,b)=>a+b.units.length,0)} 台（未交付）｜今天 ${today()}</span>`);
   const people=bl.filter(b=>b.name!=='');
@@ -356,6 +361,8 @@ function togglePin(){pinned=!pinned;localStorage.setItem('pin',pinned?'1':'0');r
 function zoom(d){Z=Math.min(1.6,Math.max(.5,Math.round((Z+d/100)*10)/10));localStorage.setItem('z',Z);render()}
 function applyZoom(){const m=el('main'); if(!m) return; m.style.setProperty('--z',Z); m.style.setProperty('--bh',Math.max(200,(m.clientHeight-17)/Z-34)+'px')}
 window.addEventListener('resize',applyZoom);
+function exportPdf(){toast('PDF 匯出準備中')}
+function exportPpt(){toast('PPT 匯出準備中')}
 function toggleMenu(e){e.stopPropagation();el('menu').classList.toggle('on')}
 function closeMenu(){el('menu').classList.remove('on')}
 document.addEventListener('click',()=>{const m=el('menu'); if(m) m.classList.remove('on')});

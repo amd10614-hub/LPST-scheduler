@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/xuri/excelize/v2"
 	"io"
 	"net"
 	"net/http"
@@ -1238,6 +1239,40 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s", urlEnc("排程專案-"+time.Now().Format("20060102")+".json")))
 		w.Write(b)
+	})
+	mux.HandleFunc("/api/sniff", func(w http.ResponseWriter, r *http.Request) { // 判斷拖入的是工程管控表還是專案檔
+		r.ParseMultipartForm(256 << 20)
+		file, hdr, err := r.FormFile("file")
+		if err != nil {
+			jsonOut(w, map[string]interface{}{"error": "沒有收到檔案"})
+			return
+		}
+		defer file.Close()
+		if strings.HasSuffix(strings.ToLower(hdr.Filename), ".json") {
+			jsonOut(w, map[string]interface{}{"kind": "project"})
+			return
+		}
+		tmp, _ := os.CreateTemp("", "sn*.xlsx")
+		io.Copy(tmp, file)
+		tmp.Close()
+		defer os.Remove(tmp.Name())
+		f, err := excelize.OpenFile(tmp.Name())
+		if err != nil {
+			jsonOut(w, map[string]interface{}{"kind": "unknown"})
+			return
+		}
+		defer f.Close()
+		kind := "unknown"
+		for _, s := range f.GetSheetList() {
+			if s == ctlSheet {
+				kind = "ctl"
+				break
+			}
+			if s == "_meta" || s == "個人排程" {
+				kind = "project"
+			}
+		}
+		jsonOut(w, map[string]interface{}{"kind": kind})
 	})
 	mux.HandleFunc("/api/import", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseMultipartForm(64 << 20)
