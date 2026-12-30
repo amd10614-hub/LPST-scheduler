@@ -579,6 +579,8 @@ func (p *Project) finishUnit(u *Unit, b *Block) {
 	p.removeFromBlocks(u.Key)
 }
 
+// 不排程的機台碼：SN2PL 開頭是娃娃機；「職等考-人名」是職等考試用，都不用畫圖
 func isDollEq(eq string) bool {
-	return strings.HasPrefix(strings.ToUpper(strings.TrimSpace(eq)), "SN2PL")
+	e := strings.ToUpper(strings.TrimSpace(eq))
+	return strings.HasPrefix(e, "SN2PL") || strings.HasPrefix(e, "職等考-") || strings.HasPrefix(e, "職等考－") || strings.HasPrefix(e, "職等考 -")
 }
