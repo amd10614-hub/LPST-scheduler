@@ -335,7 +335,7 @@ function render(){
   if(!S) return;
   syncInfo();
   el('legend').innerHTML='<b>顏色說明：</b>'+[['自主驗證','#DDEBF7'],['總套驗證中','#FCD5B4'],['退圖','#E4D7F5'],['主辦催圖','#FFF2CC'],['舊機台','#C6EFCE'],['FSR','#F8BBD0'],['職等考機台','#D9D9D9']].map(([n,c])=>`<i style="background:${c}">${n}</i>`).join('')
-    +'<i style="background:#FFFF00">已逾期</i><i style="color:#FF0000;background:#fff">今天到期（紅字）</i><i style="color:#0070C0;background:#fff">本週要交（藍字）</i>';
+    +'<i style="background:#FFFF00">已逾期</i><i style="color:#FF0000;background:#fff">今天到期</i><i style="color:#0070C0;background:#fff">本週要交</i>';
   const LG=el('legend').innerHTML; el('legend').style.display='';
   document.body.classList.toggle('em',editMode); document.body.classList.toggle('simple',simple);
   el('nav').innerHTML=[['A12','A1A2'],['A3','A3／A3M2'],['sub','已繳交（'+subList().length+'）'],['done','已完成（'+S.delivered.length+'）'],['rules','規則說明']]
@@ -808,7 +808,7 @@ function buildDeck(){
     {type:'table',x:7.2,y:1.35,cols:[1.2,1.5,1.2,1.2],rowH:.42,headH:.45,head:['機台類別','點數','BG','SG'].map(t=>({t,fill:'#1B2433',color:'#FFFFFF',bold:true,align:'c',size:12})),rows:bandRows.map(r=>r.map(c=>({...c,fill:'#FFFFFF',size:12})))},
     {type:'text',x:.5,y:5.75,w:3,h:.35,t:'顏色說明',size:13,bold:true,color:'#5B6070'}];
   leg.forEach(([n,c],i)=>rs.push({type:'rect',x:.5+i*1.78,y:6.15,w:1.65,h:.4,fill:c,t:n,size:12,color:'#1B2433',align:'c'}));
-  rs.push({type:'rect',x:.5,y:6.62,w:1.65,h:.38,fill:'#FFFF00',t:'已逾期',size:12,color:'#000000',align:'c'},{type:'text',x:2.3,y:6.62,w:2.4,h:.38,t:'今天到期（紅字）',size:12,color:'#FF0000'},{type:'text',x:4.7,y:6.62,w:2.6,h:.38,t:'本週要交（藍字）',size:12,color:'#0070C0'});
+  rs.push({type:'rect',x:.5,y:6.62,w:1.65,h:.38,fill:'#FFFF00',t:'已逾期',size:12,color:'#000000',align:'c'},{type:'text',x:2.3,y:6.62,w:2.4,h:.38,t:'今天到期',size:12,color:'#FF0000'},{type:'text',x:4.7,y:6.62,w:2.6,h:.38,t:'本週要交',size:12,color:'#0070C0'});
   slides.push({shapes:rs});
   // 人員總表
   const people=S.blocks.filter(b=>b.name!=='');
