@@ -116,15 +116,16 @@ body.em nav button.on{background:#DCE6F2}
 body.em .col{background:#F7FAFE}
 
 button:disabled{opacity:.4;cursor:default}
-#lcol{position:absolute;left:0;top:0;bottom:0;width:0;display:flex;flex-direction:column;gap:10px;z-index:7}
+#lcol{position:absolute;left:0;top:0;bottom:0;width:0;display:flex;flex-direction:column;z-index:7}
+#lsplit{flex:0 0 10px;cursor:row-resize;position:relative}#lsplit:hover::after,#lsplit.on::after{content:'';position:absolute;left:0;right:0;top:3px;height:4px;background:#9FB6D3AA;border-radius:2px}#lsplit.h{display:none}
 body.em #lcol{bottom:72px}
 .lsec{flex:1;min-height:0;overflow-y:auto;border-radius:0 12px 12px 0;padding:10px 12px;box-sizing:border-box}
 .lsec.closed{display:none}
 #reqp{background:#EEF3FA;border:1px solid #9FB6D3;border-left:none}
 #psec{background:#fff8ee;border:1px dashed var(--line);border-left:none}
 #psec .col{width:auto;min-width:0;border:none;background:none;padding:0;max-height:none;overflow:visible}
-#ltabs{position:absolute;left:100%;top:20px;display:flex;flex-direction:column;gap:8px}
-.ltab{width:18px;padding:12px 0;letter-spacing:2px;color:#fff;border-radius:0 8px 8px 0;writing-mode:vertical-rl;font-size:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;white-space:nowrap}
+#ltabs{display:contents}
+.ltab{position:absolute;left:100%;top:20px;width:18px;padding:12px 0;letter-spacing:2px;color:#fff;border-radius:0 8px 8px 0;writing-mode:vertical-rl;font-size:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;white-space:nowrap}
 .ltab.n{background:#5B7FB0}.ltab.p{background:#B4410A}
 #rsz{position:absolute;top:0;bottom:0;width:6px;margin-left:-6px;cursor:col-resize;z-index:9}#rsz:hover,#rsz.on{background:#9FB6D388}
 body.em #rsz{bottom:72px}
@@ -373,7 +374,7 @@ function render(){
   if(!editMode) el('legend').style.display='none';
   const people=bl.filter(b=>b.name!=='');
   const _sv=saveScroll();
-  el('main').innerHTML=`<div id="lcol">${editMode?reqPanel():''}<div id="psec" class="lsec ${drawerOpen?'':'closed'}">${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div>
+  el('main').innerHTML=`<div id="lcol">${editMode?reqPanel():''}<div id="lsplit" title="上下拖曳調整高度，雙擊恢復各半" onmousedown="splitStart(event)" ondblclick="setSplit(.5)"></div><div id="psec" class="lsec ${drawerOpen?'':'closed'}">${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div>
      <div id="ltabs">${editMode?`<div class="ltab n" onclick="toggleNp()" title="點一下展開／收起通知欄">通知</div>`:''}<div class="ltab p" onclick="toggleDrawer()" ondragenter="openDrawer()" title="點一下展開／收起">未分配 ${pool?pool.units.length:0}</div></div></div>`+(editMode?`<div id="rsz" title="拖曳調整寬度，雙擊恢復預設" onmousedown="rszStart(event)" ondblclick="setNpw(340)"></div>`:'')+`<div id="ladd" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)"><div class="edge"></div><div class="hintp" title="滑到這裡新增人員">＋</div><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw"><div class="board">`+people.map(colHtml).join('')+'</div></div>';
   if(editMode) el('main').insertAdjacentHTML('beforeend',FAB(tab));
   layoutL(); applyZoom(); restoreScroll(_sv);
@@ -407,8 +408,17 @@ function toggleNp(){npClosed=!npClosed;try{localStorage.setItem('npc',npClosed?'
 let NPW=340; try{NPW=Math.max(260,Math.min(700,parseInt(localStorage.getItem('npw'))||340))}catch(e){}
 function layoutL(){const n=el('reqp'), p=el('psec'), c=el('lcol'); if(!c) return; if(n) n.classList.toggle('closed',npClosed); if(p) p.classList.toggle('closed',!drawerOpen);
   const any=(n&&!npClosed)||drawerOpen; c.style.width=(any?NPW:0)+'px'; const L=(any?NPW:0)+18;
+  const both=!!(n&&!npClosed&&drawerOpen); const sp=el('lsplit'); if(sp) sp.classList.toggle('h',!both);
+  if(n) n.style.flexGrow=both?SPLIT:1; if(p) p.style.flexGrow=both?1-SPLIT:1;
+  const tn=document.querySelector('.ltab.n'), tp=document.querySelector('.ltab.p');
+  if(tn) tn.style.top='20px'; if(tp) tp.style.top=(both?(p.offsetTop+20):(tn?20+tn.offsetHeight+8:20))+'px';
   const r=el('rsz'); if(r){r.style.left=NPW+'px'; r.style.display=any?'':'none'} const l=el('ladd'); if(l) l.style.left=L+'px'; const b=el('bw'); if(b) b.style.setProperty('--base',L+'px')}
 function applyNpw(){layoutL()}
+let SPLIT=parseFloat(localStorage.getItem('lsp'))||.5;
+function setSplit(v){SPLIT=Math.max(.15,Math.min(.85,v)); try{localStorage.setItem('lsp',SPLIT)}catch(e){} layoutL()}
+function splitStart(ev){ev.preventDefault(); const sp=el('lsplit'); sp.classList.add('on'); document.body.style.userSelect='none'; const c=el('lcol');
+  const mv=e=>{const r=c.getBoundingClientRect(); SPLIT=Math.max(.15,Math.min(.85,(e.clientY-r.top)/r.height)); layoutL()}; const up=()=>{document.removeEventListener('mousemove',mv);document.removeEventListener('mouseup',up);sp.classList.remove('on');document.body.style.userSelect='';setSplit(SPLIT)};
+  document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up)}
 function setNpw(v){NPW=Math.max(260,Math.min(700,v)); try{localStorage.setItem('npw',NPW)}catch(e){} applyNpw()}
 function rszStart(ev){ev.preventDefault(); const r=el('rsz'); r.classList.add('on'); document.body.style.userSelect='none';
   const mv=e=>{NPW=Math.max(260,Math.min(700,e.clientX)); applyNpw()}; const up=()=>{document.removeEventListener('mousemove',mv);document.removeEventListener('mouseup',up);r.classList.remove('on');document.body.style.userSelect='';setNpw(NPW)};
