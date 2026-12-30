@@ -49,21 +49,11 @@ body.em .card{cursor:grab}
 .nav.l{right:auto;left:0}.pg+.pg{padding-left:30px}.pg:first-child{padding-right:30px}
 .isob{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:1px 9px;font-weight:700;cursor:pointer;border:1px solid}
 .isob.v{color:#17806F;border-color:#17806F;background:#e6f5f1}.isob.x{color:#c0220f;border-color:#c0220f;background:#fdeceb}.isob.q{color:#666;border-color:#999;background:#f3f3f3}
-#drawer{position:absolute;right:0;top:0;bottom:0;width:374px;transform:translateX(360px);transition:transform .2s;z-index:6;display:flex}
-#drawer.open{transform:none}
-body.em #drawer{bottom:72px}
-body.em #reqp{bottom:72px}
 body.em #ladd .edge{display:none}
-#ladd .hintp{display:none}body.em #ladd .hintp{display:flex}
-#ladd .hintp{position:absolute;left:1px;top:50%;transform:translateY(-50%);width:16px;height:48px;border-radius:0 8px 8px 0;background:#B4410A22;color:#B4410A;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center}
+#ladd .hintp{display:none;position:absolute;right:0;top:50%;transform:translateY(-50%);width:16px;height:48px;border-radius:8px 0 0 8px;background:#B4410A22;color:#B4410A;font-weight:700;font-size:15px;align-items:center;justify-content:center}
+body.em #ladd .hintp{display:flex}
 body.em #ladd.hov .hintp{display:none}
 #fab{position:fixed;right:18px;bottom:14px;z-index:20;display:flex;gap:8px}#fab button{box-shadow:0 2px 8px #0004;padding:8px 14px;font-weight:700}#fab .aab2{background:#fff;color:#8A3200;border:1px solid #B4410A}
-#drawer .pinbar{position:sticky;top:0;z-index:4;background:#fff8ee}
-#drawer .aab2{bottom:58px!important;background:#fff;color:#8A3200;border:1px solid #B4410A}
-#drawer .aab{position:absolute;right:14px;bottom:14px;z-index:3;box-shadow:0 2px 8px #0004}
-#drawer .inner{width:360px;overflow-y:auto;background:#fff8ee;border:1px dashed var(--line);border-right:none;border-radius:12px 0 0 12px;box-shadow:-4px 0 18px #0003;padding:10px}
-#drawer .tab{width:14px;background:#B4410A;color:#fff;border-radius:8px 0 0 8px;writing-mode:vertical-rl;font-size:12px;display:flex;align-items:center;justify-content:center;height:130px;margin-top:20px;cursor:pointer}
-#drawer .inner .col{width:auto;min-width:0;border:none;background:none;padding:0;max-height:none;overflow:visible}
 .pinbar{display:flex;justify-content:flex-end;margin-bottom:6px}
 .logli{padding:8px 0;border-bottom:1px solid var(--line);line-height:1.6}.logli small{color:var(--mute);display:block}
 .card .t{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
@@ -124,11 +114,20 @@ body.em .tools .mk{display:flex;gap:8px;flex-wrap:wrap}
 body.em .tools{background:#C9D9EC;border-color:#9FB6D3}
 body.em nav button.on{background:#DCE6F2}
 body.em .col{background:#F7FAFE}
-body.em .col.pool,body.em #drawer .inner{background:#EEF3FA}
+
 button:disabled{opacity:.4;cursor:default}
-#rtab{position:fixed;top:181px;width:18px;height:76px;letter-spacing:2px;background:#5B7FB0;color:#fff;border-radius:0 8px 8px 0;writing-mode:vertical-rl;font-size:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:9}
-#reqp{position:fixed;left:0;top:150px;bottom:0;width:var(--npw,310px);overflow-y:auto;background:#EEF3FA;border:1px solid #9FB6D3;border-left:none;border-radius:0 12px 12px 0;box-shadow:none;padding:10px 12px;z-index:7}
-#rsz{position:fixed;top:150px;bottom:0;width:6px;margin-left:-6px;cursor:col-resize;z-index:9}#rsz:hover,#rsz.on{background:#9FB6D388}
+#lcol{position:absolute;left:0;top:0;bottom:0;width:0;display:flex;flex-direction:column;gap:10px;z-index:7}
+body.em #lcol{bottom:72px}
+.lsec{flex:1;min-height:0;overflow-y:auto;border-radius:0 12px 12px 0;padding:10px 12px;box-sizing:border-box}
+.lsec.closed{display:none}
+#reqp{background:#EEF3FA;border:1px solid #9FB6D3;border-left:none}
+#psec{background:#fff8ee;border:1px dashed var(--line);border-left:none}
+#psec .col{width:auto;min-width:0;border:none;background:none;padding:0;max-height:none;overflow:visible}
+#ltabs{position:absolute;left:100%;top:20px;display:flex;flex-direction:column;gap:8px}
+.ltab{width:18px;padding:12px 0;letter-spacing:2px;color:#fff;border-radius:0 8px 8px 0;writing-mode:vertical-rl;font-size:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;white-space:nowrap}
+.ltab.n{background:#5B7FB0}.ltab.p{background:#B4410A}
+#rsz{position:absolute;top:0;bottom:0;width:6px;margin-left:-6px;cursor:col-resize;z-index:9}#rsz:hover,#rsz.on{background:#9FB6D388}
+body.em #rsz{bottom:72px}
 #reqp h3{margin:0 0 8px;font-size:16px}
 .rq{background:#fff;border:1px solid #9FB6D3;border-radius:10px;padding:8px 10px;margin-bottom:8px}
 .rqd{font-size:13px;line-height:1.5;margin-top:2px;word-break:break-all}
@@ -179,7 +178,6 @@ table.t tr.cq td{background:#FCD5B4}table.t tr.cs td{background:#DDEBF7}table.t 
 #ladd .edge{position:absolute;left:0;top:0;bottom:0;width:6px;background:linear-gradient(90deg,#B4410A55,transparent)}
 #ladd.hov .edge{display:none}
 #bw{transition:padding-left .2s,margin-right .2s;padding-left:var(--base,0px)}
-#bw:has(~ #drawer.open){margin-right:374px}
 body.simple #main .card .pts,body.simple #main .card .chips,body.simple #main .card .ft,body.simple #main .card .due small,body.simple #main .card .kv,body.simple #main .card .badge,body.simple #main .card .nav,body.simple #main .card .vnav{display:none!important}
 body.simple #main .card{padding:8px 12px;margin-top:6px}body.simple #main .card .r1{min-height:24px}
 body.simple #main .col .pg:nth-child(2){display:none}
@@ -375,26 +373,23 @@ function render(){
   if(!editMode) el('legend').style.display='none';
   const people=bl.filter(b=>b.name!=='');
   const _sv=saveScroll();
-  el('main').innerHTML=(editMode?(npClosed?'':reqPanel())+`<div id="rtab" style="left:${npClosed?0:NPW}px" onclick="toggleNp()" title="點一下展開／收起通知欄">通知</div><div id="rsz" style="left:${EW()}px;${npClosed?'display:none':''}" title="拖曳調整寬度，雙擊恢復預設" onmousedown="rszStart(event)" ondblclick="setNpw(310)"></div>`:'')+`<div id="ladd" style="left:${editMode?EW2():0}px" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)"><div class="edge"></div><div class="hintp" title="滑到這裡新增人員">＋</div><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw" style="--base:${editMode?EW2():0}px"><div class="board">`+people.map(colHtml).join('')+'</div></div>'+
-   `<div id="drawer" class="${drawerOpen?'open':''}" ondragenter="this.classList.add('open')">
-     <div class="tab" onclick="toggleDrawer()" title="點一下展開／收起">未分配 ${pool?pool.units.length:0}</div>
-     <div class="inner">${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div></div>`;
+  el('main').innerHTML=`<div id="lcol">${editMode?reqPanel():''}<div id="psec" class="lsec ${drawerOpen?'':'closed'}">${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div>
+     <div id="ltabs">${editMode?`<div class="ltab n" onclick="toggleNp()" title="點一下展開／收起通知欄">通知</div>`:''}<div class="ltab p" onclick="toggleDrawer()" ondragenter="openDrawer()" title="點一下展開／收起">未分配 ${pool?pool.units.length:0}</div></div></div>`+(editMode?`<div id="rsz" title="拖曳調整寬度，雙擊恢復預設" onmousedown="rszStart(event)" ondblclick="setNpw(340)"></div>`:'')+`<div id="ladd" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)"><div class="edge"></div><div class="hintp" title="滑到這裡新增人員">＋</div><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw"><div class="board">`+people.map(colHtml).join('')+'</div></div>';
   if(editMode) el('main').insertAdjacentHTML('beforeend',FAB(tab));
-  applyZoom(); restoreScroll(_sv);
-  const rp=el('reqp'); if(rp) rp.style.top=el('main').getBoundingClientRect().top+'px';
+  layoutL(); applyZoom(); restoreScroll(_sv);
 }
 const zoomCtl=()=>`<span class="zoom"><button onclick="zoom(-10)" title="縮小">－</button><span>${Math.round(Z*100)}%</span><button onclick="zoom(10)" title="放大">＋</button></span>`;
 // 重畫畫面時保留捲動位置（更新鎖定／狀態後不要跳回最左邊）
-function saveScroll(){const bw=el('bw'); if(!bw) return null; const cols={}; document.querySelectorAll('#bw .col').forEach(c=>{cols[c.dataset.id]=c.scrollTop}); const di=document.querySelector('#drawer .inner'), rp=el('reqp');
+function saveScroll(){const bw=el('bw'); if(!bw) return null; const cols={}; document.querySelectorAll('#bw .col').forEach(c=>{cols[c.dataset.id]=c.scrollTop}); const di=el('psec'), rp=el('reqp');
   return {l:bw.scrollLeft,cols,d:di?di.scrollTop:0,r:rp?rp.scrollTop:0}}
-function restoreScroll(v){if(!v) return; const bw=el('bw'); if(!bw) return; bw.style.scrollBehavior='auto'; bw.scrollLeft=v.l; document.querySelectorAll('#bw .col').forEach(c=>{if(v.cols[c.dataset.id]!=null) c.scrollTop=v.cols[c.dataset.id]}); const di=document.querySelector('#drawer .inner'), rp=el('reqp'); if(di) di.scrollTop=v.d; if(rp) rp.scrollTop=v.r}
+function restoreScroll(v){if(!v) return; const bw=el('bw'); if(!bw) return; bw.style.scrollBehavior='auto'; bw.scrollLeft=v.l; document.querySelectorAll('#bw .col').forEach(c=>{if(v.cols[c.dataset.id]!=null) c.scrollTop=v.cols[c.dataset.id]}); const di=el('psec'), rp=el('reqp'); if(di) di.scrollTop=v.d; if(rp) rp.scrollTop=v.r}
 // 顯示模式：完整資訊／簡單資訊（只顯示機台碼、日期）
 let simple=localStorage.getItem('vm')==='s';
 function toggleView(){simple=!simple; localStorage.setItem('vm',simple?'s':'f'); render()}
 let pinned=localStorage.getItem('pin')!=='0', Z=parseFloat(localStorage.getItem('z'))||1;
 const FAB=t=>`<div id="fab"><button onclick="api({op:'autosortAll',sec:'${t}'})" title="每人依主辦催繳日由早到晚、FSR／舊機台排後面重排（鎖定的不動）">依規則自動排序全部</button><button class="aab2" onclick="api({op:'autoAssignWip',sec:'${t}'})" title="把未分配裡「未完工」的機台也預先排進人員（排在最後面，維持灰色鎖定；完工後會自動變成一般機台）">預排未完工機台</button><button class="pri" onclick="api({op:'autoAssign',sec:'${t}'})" title="把「未分配」的完工機台逐台分給最早做完的人">自動分配未分配機台</button></div>`;
-function toggleDrawer(){drawerOpen=!drawerOpen;pinned=drawerOpen;localStorage.setItem('pin',pinned?'1':'0');const d=el('drawer'); if(d) d.classList.toggle('open',drawerOpen)}
-function togglePin(){drawerOpen=false;pinned=false;localStorage.setItem('pin','0');const d=el('drawer'); if(d) d.classList.remove('open'); render()}
+function toggleDrawer(){drawerOpen=!drawerOpen;try{localStorage.setItem('pin',drawerOpen?'1':'0')}catch(e){} layoutL()}
+function openDrawer(){if(!drawerOpen){drawerOpen=true;layoutL()}}
 function zoom(d){Z=Math.min(1.6,Math.max(.5,Math.round((Z+d/100)*10)/10));localStorage.setItem('z',Z);render()}
 function applyZoom(){const m=el('main'); if(!m) return; m.style.setProperty('--z',Z); m.style.setProperty('--bh',Math.max(200,(m.clientHeight-17-(editMode?37:0))/Z-34)+'px')}
 window.addEventListener('resize',applyZoom);
@@ -404,18 +399,20 @@ document.addEventListener('click',()=>{const m=el('menu'); if(m) m.classList.rem
 
 // 滑鼠停留約 0.7 秒才展開（避免太靈敏）
 const HOV_MS=700; const hovT=new Map();
-function hovIn(e){clearTimeout(hovT.get(e.id)); hovT.set(e.id,setTimeout(()=>{const x=el(e.id); if(!x||!x.matches(':hover')) return; if(x.id==='drawer'){drawerOpen=true;x.classList.add('open')} else x.classList.add('hov')},HOV_MS))}
-function hovOut(e){clearTimeout(hovT.get(e.id)); const x=el(e.id)||e; if(x.id==='drawer'){drawerOpen=false; if(!pinned)x.classList.remove('open')} else x.classList.remove('hov')}
+function hovIn(e){clearTimeout(hovT.get(e.id)); hovT.set(e.id,setTimeout(()=>{const x=el(e.id); if(!x||!x.matches(':hover')) return; x.classList.add('hov')},HOV_MS))}
+function hovOut(e){clearTimeout(hovT.get(e.id)); const x=el(e.id)||e; x.classList.remove('hov')}
 // 左側狀態通知欄寬度（拖曳邊框調整，雙擊恢復）
-let npClosed=localStorage.getItem('npc')==='1'; const EW=()=>npClosed?0:NPW; const EW2=()=>npClosed?18:NPW+18;
-function toggleNp(){npClosed=!npClosed;try{localStorage.setItem('npc',npClosed?'1':'0')}catch(e){} render()}
-let NPW=310; try{NPW=Math.max(200,Math.min(700,parseInt(localStorage.getItem('npw'))||310))}catch(e){}
-function applyNpw(){document.documentElement.style.setProperty('--npw',NPW+'px'); const r=el('rsz'); if(r) r.style.left=EW()+'px'; const rt=el('rtab'); if(rt) rt.style.left=(npClosed?0:NPW)+'px'; const l=el('ladd'); if(l) l.style.left=EW2()+'px'; const b=el('bw'); if(b) b.style.setProperty('--base',EW2()+'px')}
-function setNpw(v){NPW=Math.max(200,Math.min(700,v)); try{localStorage.setItem('npw',NPW)}catch(e){} applyNpw()}
+let npClosed=localStorage.getItem('npc')==='1';
+function toggleNp(){npClosed=!npClosed;try{localStorage.setItem('npc',npClosed?'1':'0')}catch(e){} layoutL()}
+let NPW=340; try{NPW=Math.max(260,Math.min(700,parseInt(localStorage.getItem('npw'))||340))}catch(e){}
+function layoutL(){const n=el('reqp'), p=el('psec'), c=el('lcol'); if(!c) return; if(n) n.classList.toggle('closed',npClosed); if(p) p.classList.toggle('closed',!drawerOpen);
+  const any=(n&&!npClosed)||drawerOpen; c.style.width=(any?NPW:0)+'px'; const L=(any?NPW:0)+18;
+  const r=el('rsz'); if(r){r.style.left=NPW+'px'; r.style.display=any?'':'none'} const l=el('ladd'); if(l) l.style.left=L+'px'; const b=el('bw'); if(b) b.style.setProperty('--base',L+'px')}
+function applyNpw(){layoutL()}
+function setNpw(v){NPW=Math.max(260,Math.min(700,v)); try{localStorage.setItem('npw',NPW)}catch(e){} applyNpw()}
 function rszStart(ev){ev.preventDefault(); const r=el('rsz'); r.classList.add('on'); document.body.style.userSelect='none';
-  const mv=e=>{NPW=Math.max(200,Math.min(700,e.clientX)); applyNpw()}; const up=()=>{document.removeEventListener('mousemove',mv);document.removeEventListener('mouseup',up);r.classList.remove('on');document.body.style.userSelect='';setNpw(NPW)};
+  const mv=e=>{NPW=Math.max(260,Math.min(700,e.clientX)); applyNpw()}; const up=()=>{document.removeEventListener('mousemove',mv);document.removeEventListener('mouseup',up);r.classList.remove('on');document.body.style.userSelect='';setNpw(NPW)};
   document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up)}
-applyNpw();
 let drawerOpen=localStorage.getItem('pin')!=='0', editMode=false, markTool=null, showMarks=false;
 function toggleMarks(){showMarks=!showMarks; if(!showMarks&&markTool&&markTool!=='lock') markTool=null; render()}
 const MARKS=[['none','清除狀態','#FFFFFF'],['self','自主驗證','#DDEBF7'],['gt','總套驗證中','#FCD5B4'],['retreat','退圖','#E4D7F5'],['yellow','主辦催圖','#FFF2CC'],['old','舊機台','#C6EFCE'],['fsr','FSR','#F8BBD0'],['grey','職等考機台','#D9D9D9']];
@@ -575,7 +572,7 @@ function noticePanel(){
 }
 function reqPanel(){
   const rs=(S.requests||[]).filter(r=>r.status==='待處理');
-  return `<div id="reqp">${noticePanel()}<h3 style="margin-top:14px">變更請求 <span class="chip w">${rs.length}</span></h3>`+
+  return `<div id="reqp" class="lsec ${npClosed?'closed':''}">${noticePanel()}<h3 style="margin-top:14px">變更請求 <span class="chip w">${rs.length}</span></h3>`+
    (rs.length?rs.map(r=>`<div class="rq"><div><b>${r.type==='addPerson'||r.type==='delPerson'?(SECN[r.to.split('|')[0]]||''):esc(r.eq)}</b></div>
      <div class="rqd">${r.type==='addPerson'?`新增人員：<b>${esc(r.eq)}</b>${r.joined?`（新人，到職 ${esc(r.joined)}）`:''}`:r.type==='delPerson'?`刪除人員：<b>${esc(r.eq)}</b>`:r.type==='transfer'?`換人：${esc(blkName(r.from))} → <b>${esc(blkName(r.to))}</b>`:`改順序：${esc(blkName(r.from))} 第 ${(()=>{const b=S.blocks.find(x=>x.sec+'|'+x.name===r.from);const i=b?b.units.findIndex(x=>x.key===r.key):-1;return i<0?'?':i+1})()} 位 → 第 ${r.index+1} 位`}</div>
      <div class="rqd">請求者：<b>${esc(r.by)}</b>｜${esc(r.at.slice(5))}</div>
