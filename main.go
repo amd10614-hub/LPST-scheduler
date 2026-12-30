@@ -89,12 +89,20 @@ var (
 )
 
 // 資料檔位置：exe 旁的「資料路徑.txt」可寫共用資料夾（網路磁碟機或 UNC 路徑）；沒有就放在 exe 旁
-// 預設共用資料夾：建置時用 -ldflags "-X main.defaultShared=路徑" 帶入；沒帶就只用 exe 旁或「資料路徑.txt」
-var defaultShared = ""
+// 共用資料夾：寫死在程式內，不能更改；留空則使用 exe 旁或「資料路徑.txt」
+var defaultShared = `S:\2700-規劃設計處\2700-共用\04_台中區-美光\8.排程資料`
+
+func dirReachable(d string) bool {
+	st, err := os.Stat(d)
+	return err == nil && st.IsDir()
+}
 
 const dataName = "排程資料.xlsx"
 
 func resolveSavePath() string {
+	if defaultShared != "" {
+		return filepath.Join(defaultShared, dataName)
+	}
 	p := filepath.Join(exeDir, dataName)
 	if _, e := os.Stat(filepath.Join(exeDir, "資料路徑.txt")); e != nil && defaultShared != "" {
 		if st, err := os.Stat(defaultShared); err == nil && st.IsDir() { // 公共槽連得到：記成資料路徑，之後換版也沿用
@@ -127,8 +135,16 @@ func statMark() {
 
 // 檔案被別人改過就重新讀進來；回傳是否有更新
 func refresh() bool {
+	if defaultShared != "" && !dirReachable(defaultShared) {
+		loadErr = "無法連到共用資料夾 " + defaultShared + "（請確認 S: 槽已連線）"
+		return false
+	}
 	st, err := os.Stat(savePath)
 	if err != nil {
+		if defaultShared != "" && loadErr != "" { // 資料夾恢復連線、但裡面還沒有檔案：用目前的內容建立
+			loadErr = ""
+			save()
+		}
 		return false
 	}
 	if loadErr == "" && st.ModTime().Equal(lastMod) && st.Size() == lastSize {
@@ -304,7 +320,7 @@ func buildState() map[string]interface{} {
 		}
 	}
 	sort.Slice(del, func(i, j int) bool { return del[i].Key < del[j].Key })
-	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "version": myVersion(), "loadErr": loadErr, "locked": true, "custom": proj.PwdHash != "", "requests": proj.Requests}
+	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "version": myVersion(), "pathLocked": defaultShared != "", "loadErr": loadErr, "locked": true, "custom": proj.PwdHash != "", "requests": proj.Requests}
 }
 
 type op struct {
@@ -783,7 +799,11 @@ func main() {
 	exe, _ := os.Executable()
 	exeDir = filepath.Dir(exe)
 	savePath = resolveSavePath()
-	if _, e := os.Stat(savePath); e != nil { // 新位置還沒有 Excel：若有舊的 JSON 就轉過來
+	if defaultShared != "" && !dirReachable(defaultShared) {
+		// 連不到共用資料夾：不改用本機資料，避免大家看到不同的內容
+		loadErr = "無法連到共用資料夾 " + defaultShared + "（請確認 S: 槽已連線）"
+		proj = loadDefault()
+	} else if _, e := os.Stat(savePath); e != nil { // 新位置還沒有 Excel：若有舊的 JSON 就轉過來
 		old := filepath.Join(filepath.Dir(savePath), "排程專案.json")
 		if p, err := loadProject(old); err == nil && p.Units != nil {
 			ensurePools(p)
@@ -897,6 +917,10 @@ func main() {
 		json.NewDecoder(r.Body).Decode(&in)
 		mu.Lock()
 		defer mu.Unlock()
+		if defaultShared != "" {
+			jsonOut(w, map[string]interface{}{"error": "資料位置已鎖定在程式內，無法更改"})
+			return
+		}
 		pth := strings.Trim(strings.TrimSpace(in.Path), "\"'")
 		txt := filepath.Join(exeDir, "資料路徑.txt")
 		if pth == "" {

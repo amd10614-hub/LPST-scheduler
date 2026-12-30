@@ -246,6 +246,11 @@ setInterval(async()=>{
 },5000);
 function dataDlg(){
   const d=el('dlg');
+  if(S.pathLocked){
+    d.innerHTML=`<h2>資料位置</h2><p class="hint">所有人共用同一份資料，位置已鎖定在程式內，無法更改：</p><p><b style="word-break:break-all">${esc(S.dataPath)}</b></p>
+     <div class="foot"><button class="pri" onclick="el('dlg').close()">關閉</button></div>`;
+    d.showModal(); return;
+  }
   d.innerHTML=`<h2>資料位置（共用）</h2><p class="hint">目前：<br><b style="word-break:break-all">${esc(S.dataPath)}</b></p>
    <p>要讓大家看到同一份最新資料，請把這裡改成公共槽的資料夾，例如：<br><code>Z:\\排程</code> 或 <code>\\\\伺服器\\公共槽\\排程</code></p>
    <div class="grid" style="grid-template-columns:70px 1fr"><label>資料夾</label><input type="text" id="dp" placeholder="留空＝放在 exe 旁"></div>
