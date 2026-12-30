@@ -151,8 +151,8 @@ header h1{margin-right:14px!important}
 .card.wip{opacity:.5}.card.wip .eq{color:#555}
 .chip.wp{background:#fde2d4;border-color:#e8a07c;color:#8a3200;font-weight:700}
 #legend{flex:none;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:5px 20px;background:#fff;border-bottom:1px solid var(--line);font-size:12px}
-#legend b{color:var(--mute);font-weight:600;margin-right:2px}
-#legend i{font-style:normal;padding:1px 9px;border-radius:999px;border:1px solid #0002;color:#222}
+#legend b,#lgi b{color:var(--mute);font-weight:600;margin-right:2px}
+#legend i,#lgi i{font-style:normal;padding:1px 9px;border-radius:999px;border:1px solid #0002;color:#222}
 body.drop #main::after{content:"放開滑鼠：匯入工程管控表";position:absolute;inset:8px;border:3px dashed #2F5D9E;border-radius:14px;background:#2F5D9E22;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;color:#2F5D9E;z-index:30;pointer-events:none}
 table.t tr.cq td{background:#FCD5B4}table.t tr.cs td{background:#DDEBF7}table.t tr.cr td{background:#E4D7F5}table.t tr.cy td{background:#FFF2CC}table.t tr.co td{background:#C6EFCE}table.t tr.cf td{background:#F8BBD0}table.t tr.cg td{background:#D9D9D9}
 .dz{display:inline-flex;align-items:center;gap:6px;border:2px dashed #2F5D9E;color:#2F5D9E;background:#EEF3FA;border-radius:8px;padding:4px 14px;cursor:pointer;font-weight:700}
@@ -327,6 +327,7 @@ function render(){
   syncInfo();
   el('legend').innerHTML='<b>顏色說明：</b>'+[['自主驗證','#DDEBF7'],['總套驗證中','#FCD5B4'],['退圖','#E4D7F5'],['主辦催圖','#FFF2CC'],['舊機台','#C6EFCE'],['FSR','#F8BBD0'],['職等考機台','#D9D9D9']].map(([n,c])=>`<i style="background:${c}">${n}</i>`).join('')
     +'<i style="background:#FFFF00">已逾期</i><i style="color:#FF0000;background:#fff">今天到期（紅字）</i><i style="color:#0070C0;background:#fff">本週要交（藍字）</i>';
+  const LG=el('legend').innerHTML; el('legend').style.display='';
   document.body.classList.toggle('em',editMode);
   el('nav').innerHTML=[['A12','A1A2'],['A3','A3／A3M2'],['sub','已繳交（'+subList().length+'）'],['done','已完成（'+S.delivered.length+'）'],['rules','規則說明']]
     .map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('');
@@ -345,9 +346,10 @@ function render(){
     <button onclick="api({op:'autoAssign',sec:'${tab}'})" title="把「未分配」的機台逐台分給最早做完的人">自動分配未分配機台</button>
     <span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="把工程管控表（.xlsx）拖到這裡，或點一下選檔">📥 拖入工程管控表</span>
     <button onclick="openSettings()">設定</button>
-    <span class="hint">選一個狀態，再點字卡套用；右鍵＝取消選擇；「清除狀態」可把字卡恢復成無狀態；拖曳字卡＝換人／改順序</span></div>`:`<span class="sp"></span>
+    <span class="hint">選一個狀態，再點字卡套用；右鍵＝取消選擇；「清除狀態」可把字卡恢復成無狀態；拖曳字卡＝換人／改順序</span></div>`:`<div id="lgi" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;flex:1">${LG}</div>
     ${zoomCtl()}
     <span class="hint">共 ${bl.reduce((a,b)=>a+b.units.length,0)} 台（未交付）｜今天 ${today()}</span>`);
+  if(!editMode) el('legend').style.display='none';
   const people=bl.filter(b=>b.name!=='');
   el('main').innerHTML=(editMode?reqPanel()+`<div id="rsz" style="left:${NPW}px" title="拖曳調整寬度，雙擊恢復預設" onmousedown="rszStart(event)" ondblclick="setNpw(310)"></div>`:'')+`<div id="ladd" style="left:${editMode?NPW:0}px" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)"><div class="edge"></div><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw" style="--base:${editMode?NPW:0}px;padding-right:${pinned?374:0}px"><div class="board">`+people.map(colHtml).join('')+'</div></div>'+
    `<div id="drawer" class="${(drawerOpen||pinned)?'open':''}" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)" ondragenter="this.classList.add('open')">
