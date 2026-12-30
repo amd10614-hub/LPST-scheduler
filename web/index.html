@@ -280,7 +280,7 @@ function ctlDlg(f){
     d.innerHTML=`<h2 style="color:#17806F">✓ 工程管控表匯入成功</h2><p><b>${esc(f.name)}</b></p>
      <table class="t"><tr><td>新增到「未分配」</td><td><b>${x.Added}</b> 台</td></tr>
      <tr><td>　其中完工（可分配）</td><td>${x.Done} 台</td></tr><tr><td>　其中未完工（已鎖定）</td><td>${x.Wip} 台</td></tr>
-     <tr><td>未完工 → 完工（解鎖）</td><td>${x.Updated} 台</td></tr><tr><td>Turn Over 依機台碼更新（裝機／FSR）</td><td>${x.TurnUpd} 台</td></tr><tr><td>　因此重新排序的人員（鎖定的不動）</td><td>${x.Resorted} 位</td></tr><tr><td>娃娃機（SN2PL 開頭）移除／不匯入</td><td>${x.Dolls} 台</td></tr><tr><td>未分配裡太舊的機台（無 Turn Over、其他日期早於起日）移出</td><td>${x.Purged} 台</td></tr><tr><td>略過（已在排程／無點數／取消／早於起日）</td><td>${x.Skipped} 台</td></tr></table>
+     <tr><td>未完工 → 完工（解鎖）</td><td>${x.Updated} 台</td></tr><tr><td>Turn Over 依機台碼更新（裝機／FSR）</td><td>${x.TurnUpd} 台</td></tr><tr><td>　因此重新排序的人員（鎖定的不動）</td><td>${x.Resorted} 位</td></tr><tr><td>娃娃機（SN2PL 開頭）移除／不匯入</td><td>${x.Dolls} 台</td></tr><tr><td>機台碼有刪除線（不是我們家）移除／不匯入</td><td>${x.NotOurs} 台</td></tr><tr><td>未分配裡太舊的機台（無 Turn Over、其他日期早於起日）移出</td><td>${x.Purged} 台</td></tr><tr><td>略過（已在排程／無點數／取消／早於起日）</td><td>${x.Skipped} 台</td></tr></table>
      <div class="foot"><button class="pri" onclick="el('dlg').close()">確定</button></div>`;
     d.showModal();};
 }

@@ -16,7 +16,7 @@ const fsrSheet = "美光FSR"
 
 // 工程管控表 → 未分配。回傳 (新增台數, 其中完工, 其中未完工, 更新進度台數)
 type ctlResult struct {
-	Added, Done, Wip, Updated, Skipped, TurnUpd, Resorted, Dolls, Purged int
+	Added, Done, Wip, Updated, Skipped, TurnUpd, Resorted, Dolls, Purged, NotOurs int
 }
 
 func serialDate(s string) string {
@@ -50,8 +50,28 @@ func hdr(rows [][]string, want string, from int) int {
 }
 
 // 美光FSR 工作表：機台碼 → Turn Over（HOOK-UP B/G 的會勘日；空白或NA時取 PRE HOOK UP 的會勘日）
-func fsrTurns(f *excelize.File) map[string]string {
+// 機台碼儲存格有刪除線＝不是我們家的機台
+func isStruck(f *excelize.File, sheet string, col, row int, cache map[int]bool) bool {
+	cell, err := excelize.CoordinatesToCellName(col+1, row)
+	if err != nil {
+		return false
+	}
+	id, err := f.GetCellStyle(sheet, cell)
+	if err != nil {
+		return false
+	}
+	if v, ok := cache[id]; ok {
+		return v
+	}
+	st, err := f.GetStyle(id)
+	v := err == nil && st != nil && st.Font != nil && st.Font.Strike
+	cache[id] = v
+	return v
+}
+
+func fsrTurns(f *excelize.File, struck map[string]bool) map[string]string {
 	out := map[string]string{}
+	sc := map[int]bool{}
 	found := false
 	for _, n := range f.GetSheetList() {
 		if n == fsrSheet {
@@ -96,6 +116,10 @@ func fsrTurns(f *excelize.File) map[string]string {
 		}
 		eq := strings.TrimSpace(r[cEQ])
 		if eq == "" || eq == "NA" {
+			continue
+		}
+		if isStruck(f, fsrSheet, cEQ, ri, sc) {
+			struck[strings.TrimSpace(eq)] = true
 			continue
 		}
 		d := ""
@@ -198,7 +222,8 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 			byEq[u.Eq] = u
 		}
 	}
-	fsrT := fsrTurns(f)
+	struck := map[string]bool{}
+	fsrT := fsrTurns(f, struck)
 	latest := func(r []string) string {
 		m := ""
 		for _, c := range cDates {
@@ -211,6 +236,27 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 		return m
 	}
 	res := &ctlResult{}
+	stc := map[int]bool{}
+	for ri := 4; ri < len(all); ri++ { // 裝機工作表：機台碼有刪除線的
+		if e := get(all[ri], cEQ); e != "" && e != "EQ ID" && isStruck(f, ctlSheet, cEQ, ri+1, stc) {
+			struck[e] = true
+		}
+	}
+	for k, u := range p.Units { // 不是我們家的機台：已在排程、還沒交付的也移除
+		if !u.Delivered && struck[strings.TrimSpace(u.Eq)] {
+			for _, b := range p.Blocks {
+				var no []string
+				for _, x := range b.Order {
+					if x != k {
+						no = append(no, x)
+					}
+				}
+				b.Order = no
+			}
+			delete(p.Units, k)
+			res.NotOurs++
+		}
+	}
 	changed := map[*Block]bool{}
 	pickTurn := func(u *Unit, ctlT string) string {
 		ft := fsrT[u.Eq]
@@ -245,6 +291,9 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 		r := all[ri]
 		eq := get(r, cEQ)
 		if eq == "" || eq == "EQ ID" {
+			continue
+		}
+		if struck[eq] {
 			continue
 		}
 		if isDollEq(eq) {
