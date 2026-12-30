@@ -296,7 +296,7 @@ addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files&&e.dataTrans
   handleFile(f)}});
 async function checkUpd(){
   toast('檢查更新中…');
-  let j; try{ j=await fetch('/api/update').then(r=>r.json()) }catch(e){toast('檢查失敗：'+e);return}
+  let j; try{ j=await fetch('/api/update').then(r=>r.json()) }catch(e){toast('連不到排程助手（程式可能已關閉或剛更新過）。請關掉這個視窗，再重新開啟排程助手。');return}
   if(!j.newer){toast('目前已是最新版 v'+j.version);return}
   if(!confirm('有新版 '+j.newer+'（目前 v'+j.version+'）。\n要現在更新嗎？程式會自動重新開啟，資料不會遺失。')) return;
   toast('下載更新中，請稍候…');
@@ -306,7 +306,8 @@ async function checkUpd(){
 }
 function doReset(){ if(confirm('要清空成空白專案嗎？目前的所有資料會被覆蓋（建議先「匯出專案檔」備份）。')) api({op:'reset'}) }
 async function quit(){ if(confirm('結束排程助手？')){ await fetch('/api/quit'); document.body.innerHTML='<p style="padding:40px;font-size:18px">已結束。</p>'; setTimeout(()=>window.close(),300) } }
-addEventListener('pagehide',()=>navigator.sendBeacon('/api/bye'));
+addEventListener('pagehide',e=>{if(!e.persisted) navigator.sendBeacon('/api/bye')});
+addEventListener('visibilitychange',()=>{if(!document.hidden) fetch('/api/ping').catch(()=>{})});
 setInterval(()=>fetch('/api/ping').catch(()=>{}),10000); fetch('/api/ping');
 
 function syncInfo(){let bn=el('banner'); if(!bn){bn=document.createElement('div');bn.id='banner';bn.style.cssText='background:#c0220f;color:#fff;padding:8px 20px;flex:none;display:none;font-size:14px';el('tools').before(bn)}

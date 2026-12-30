@@ -1396,7 +1396,9 @@ func main() {
 			if am && !bye.IsZero() && lp.Before(bye) && time.Since(bye) > 6*time.Second {
 				os.Exit(0) // 獨立視窗已關閉
 			}
-			if (p && idle > 40*time.Second) || (!p && idle > 120*time.Second) {
+			// 視窗縮小／電腦休眠時瀏覽器會暫停計時器、ping 會停，不能因此就結束程式（否則視窗還在但連不到）。
+			// 獨立視窗模式只看「視窗關閉」；一般瀏覽器分頁模式放寬到 30 分鐘沒 ping 才結束。
+			if (!am && p && idle > 30*time.Minute) || (!p && idle > 120*time.Second) {
 				os.Exit(0)
 			}
 		}
