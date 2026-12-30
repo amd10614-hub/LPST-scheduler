@@ -13,18 +13,17 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Build
+      - name: Build and release (only when VERSION is new)
         env:
+          GH_TOKEN: ${{ github.token }}
           GOOS: windows
           GOARCH: amd64
           CGO_ENABLED: "0"
           GOFLAGS: -mod=mod
         run: |
-          VER=$(TZ=Asia/Taipei date +%Y%m%d%H%M)
-          echo "VER=$VER" >> $GITHUB_ENV
+          VER=$(tr -d '[:space:]' < VERSION)
+          if gh release view "v${VER}" >/dev/null 2>&1; then
+            echo "v${VER} 已存在，略過"; exit 0
+          fi
           go build -trimpath -ldflags "-s -w -H=windowsgui -X main.verMark=@@VER:${VER}@@" -o SchedHelper.exe .
-      - name: Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "v${VER}" SchedHelper.exe --title "v${VER}" --notes "自動建置版本 ${VER}" --latest
+          gh release create "v${VER}" SchedHelper.exe --title "v${VER}" --notes "排程助手 v${VER}" --latest

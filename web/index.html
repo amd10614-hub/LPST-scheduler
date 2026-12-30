@@ -138,7 +138,7 @@ header h1{margin-right:8px}
 </head>
 <body>
 <header>
-<h1>Layout 排程助手</h1>
+<h1>Layout 排程助手 <small id="ver" style="font-size:12px;font-weight:400;color:#aab"></small></h1>
 <button onclick="el('file').click()">匯入 Excel／專案檔</button>
 <input type="file" id="file" accept=".xlsx,.json" style="display:none" onchange="doImport(this)">
 <button onclick="location.href='/api/export.xlsx'">匯出 Excel</button>
@@ -226,7 +226,7 @@ function doReset(){ if(confirm('要清空成空白專案嗎？目前的所有資
 async function quit(){ if(confirm('結束排程助手？')){ await fetch('/api/quit'); document.body.innerHTML='<p style="padding:40px;font-size:18px">已結束，可以關閉這個分頁。</p>' } }
 setInterval(()=>fetch('/api/ping').catch(()=>{}),10000); fetch('/api/ping');
 
-function syncInfo(){const e=el('sync'); if(e&&S) e.textContent=(S.updatedAt?'最後更新 '+(S.updatedBy||'')+' '+S.updatedAt.slice(5,16):''); if(e&&S) e.title='資料位置：'+S.dataPath+'\n程式版本：'+S.version}
+function syncInfo(){const v=el('ver'); if(v&&S&&S.version&&S.version!=='0') v.textContent='v'+S.version;const e=el('sync'); if(e&&S) e.textContent=(S.updatedAt?'最後更新 '+(S.updatedBy||'')+' '+S.updatedAt.slice(5,16):''); if(e&&S) e.title='資料位置：'+S.dataPath+'\n程式版本：'+S.version}
 setInterval(async()=>{
   if(!S||dragKey||el('dlg').open) return;
   try{const r=await fetch('/api/state');const j=await r.json();

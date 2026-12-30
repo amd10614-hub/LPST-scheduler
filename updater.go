@@ -14,15 +14,32 @@ import (
 // 版本標記：建置時用 -ldflags "-X main.verMark=@@VER:yyyymmddHHMM@@" 寫進 exe
 var verMark = "@@VER:0@@"
 
-var verRe = regexp.MustCompile(`@@VER:(\d+)@@`)
+var verRe = regexp.MustCompile(`@@VER:([0-9.]+)@@`)
 
-func myVersion() int64 {
+func myVersion() string {
 	m := verRe.FindStringSubmatch(verMark)
 	if m == nil {
-		return 0
+		return "0"
 	}
-	v, _ := strconv.ParseInt(m[1], 10, 64)
-	return v
+	return m[1]
+}
+
+// 版本比較：1.10 > 1.9；回傳 a>b
+func verGreater(a, b string) bool {
+	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(pa) || i < len(pb); i++ {
+		var x, y int
+		if i < len(pa) {
+			x, _ = strconv.Atoi(pa[i])
+		}
+		if i < len(pb) {
+			y, _ = strconv.Atoi(pb[i])
+		}
+		if x != y {
+			return x > y
+		}
+	}
+	return false
 }
 
 const ghRepo = "amd10614-hub/LPST-scheduler"
@@ -43,7 +60,7 @@ func selfUpdate() bool {
 	}
 	os.Remove(self + ".old")
 	my := myVersion()
-	if my == 0 { // 開發版不更新
+	if my == "0" { // 開發版不更新
 		return false
 	}
 	cli := &http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -58,8 +75,7 @@ func selfUpdate() bool {
 		return false
 	}
 	tag := loc[i+len("/tag/"):]
-	v, err := strconv.ParseInt(strings.TrimPrefix(tag, "v"), 10, 64)
-	if err != nil || v <= my {
+	if !verGreater(strings.TrimPrefix(tag, "v"), my) {
 		return false
 	}
 	dl := &http.Client{Timeout: 90 * time.Second}
