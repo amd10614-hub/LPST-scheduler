@@ -205,7 +205,7 @@ const el=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let S=null, tab='A12';
 const LOCKY='#F0B94D', LOCKP='#E8678F';
-function lockSvg(c,sz){return `<svg viewBox="0 0 24 24" width="${sz}" height="${sz}" style="vertical-align:-2px"><path d="M7.2 10.5V7.3a4.8 4.8 0 0 1 9.6 0v3.2" fill="none" stroke="${c}" stroke-width="2.6"/><path d="M5 10.5h14a1 1 0 0 1 1 1V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8.5a1 1 0 0 1 1-1z" fill="${c}"/><circle cx="12" cy="15.2" r="1.9" fill="#fff"/><path d="M10.9 16.2h2.2l.7 3.4h-3.6z" fill="#fff"/></svg>`}
+function lockSvg(c,sz,open){const sh=open?'M7.2 10.5V7.3a4.8 4.8 0 0 1 9.4-1.4':'M7.2 10.5V7.3a4.8 4.8 0 0 1 9.6 0v3.2';return `<svg viewBox="0 0 24 24" width="${sz}" height="${sz}" style="vertical-align:-2px"><path d="${sh}" fill="none" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/><path d="M5 10.5h14a1 1 0 0 1 1 1V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8.5a1 1 0 0 1 1-1z" fill="${c}"/><circle cx="12" cy="15.2" r="1.9" fill="#fff"/><path d="M10.9 16.2h2.2l.7 3.4h-3.6z" fill="#fff"/></svg>`}
 const SECN={A12:'A1A2',A3:'A3／A3M2'};
 const WD=['日','一','二','三','四','五','六'];
 const md=d=>d?d.slice(5).replace('-','/'):'';
@@ -407,7 +407,7 @@ function colHtml(b){
     <div class="hd"><h3>${isPool?'未分配':esc(b.name)}</h3>
     ${isPool?'':`${b.joined?`<span class="hint">起始</span><input type="date" value="${esc(b.start||'')}" onchange="api({op:'setStart',sec:'${b.sec}',name:'${esc(b.name)}',start:this.value})" title="空白＝用設定裡的排程起始日">`:''}
     <button onclick="api({op:'autosort',sec:'${b.sec}',name:'${esc(b.name)}'})">自動排序</button>
-    <button class="xbtn lk" onclick="api({op:'lockBlock',sec:'${b.sec}',name:'${esc(b.name)}',joined:'${b.units.length&&b.units.every(x=>x.locked)?'off':'on'}'})" title="${b.units.length&&b.units.every(x=>x.locked)?'解除整個排程的鎖定':'鎖定整個排程（自動排序不會動）'}" style="margin-left:auto;font-size:15px">${b.units.length&&b.units.every(x=>x.locked)?'🔒':'🔓'}</button><button class="xbtn" style="margin-left:0" onclick="delPerson('${b.sec}','${esc(b.name)}')" title="刪除 ${esc(b.name)}">✕</button>`}
+    <button class="xbtn lk" onclick="api({op:'lockBlock',sec:'${b.sec}',name:'${esc(b.name)}',joined:'${b.units.length&&b.units.every(x=>x.locked)?'off':'on'}'})" title="${b.units.length&&b.units.every(x=>x.locked)?'解除整個排程的鎖定':'鎖定整個排程（自動排序不會動）'}" style="margin-left:auto;font-size:15px">${lockSvg(b.units.length&&b.units.every(x=>x.locked)?LOCKY:'#C3C7D0',18,!(b.units.length&&b.units.every(x=>x.locked)))}</button><button class="xbtn" style="margin-left:0" onclick="delPerson('${b.sec}','${esc(b.name)}')" title="刪除 ${esc(b.name)}">✕</button>`}
     </div>
     ${isPool?'':`<div class="sub">${b.joined?`<span class="chip w">新人</span> 到職 ${esc(b.joined)}`:'<span class="hint">非新人</span>'}
       <a href="#" onclick="setJoined('${b.sec}','${esc(b.name)}','${esc(b.joined||'')}');return false">${b.joined?'修改':'設為新人'}</a>
