@@ -223,7 +223,8 @@ async function doImport(inp){
   S=j.state; render(); toast('已匯入：'+f.name);
 }
 function doReset(){ if(confirm('要清空成空白專案嗎？目前的所有資料會被覆蓋（建議先「匯出專案檔」備份）。')) api({op:'reset'}) }
-async function quit(){ if(confirm('結束排程助手？')){ await fetch('/api/quit'); document.body.innerHTML='<p style="padding:40px;font-size:18px">已結束，可以關閉這個分頁。</p>' } }
+async function quit(){ if(confirm('結束排程助手？')){ await fetch('/api/quit'); document.body.innerHTML='<p style="padding:40px;font-size:18px">已結束。</p>'; setTimeout(()=>window.close(),300) } }
+addEventListener('pagehide',()=>navigator.sendBeacon('/api/bye'));
 setInterval(()=>fetch('/api/ping').catch(()=>{}),10000); fetch('/api/ping');
 
 function syncInfo(){const v=el('ver'); if(v&&S&&S.version&&S.version!=='0') v.textContent='v'+S.version;const e=el('sync'); if(e&&S) e.textContent=(S.updatedAt?'最後更新 '+(S.updatedBy||'')+' '+S.updatedAt.slice(5,16):''); if(e&&S) e.title='資料位置：'+S.dataPath+'\n程式版本：'+S.version}

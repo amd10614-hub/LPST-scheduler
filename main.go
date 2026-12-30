@@ -34,6 +34,7 @@ var (
 	savePath  string
 	lastPing  = time.Now()
 	pinged    bool
+	byeAt     time.Time
 )
 
 func ensurePools(p *Project) {
@@ -656,9 +657,41 @@ func apply(o op) error {
 	return nil
 }
 
+var appMode bool // 以獨立視窗（Edge／Chrome 應用程式模式）開啟：視窗關閉即結束程式
+
+func findAppBrowser() string {
+	pf, pf86, la := os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), os.Getenv("LocalAppData")
+	for _, c := range []string{
+		filepath.Join(pf86, `Microsoft\Edge\Application\msedge.exe`),
+		filepath.Join(pf, `Microsoft\Edge\Application\msedge.exe`),
+		filepath.Join(pf, `Google\Chrome\Application\chrome.exe`),
+		filepath.Join(pf86, `Google\Chrome\Application\chrome.exe`),
+		filepath.Join(la, `Google\Chrome\Application\chrome.exe`),
+	} {
+		if st, err := os.Stat(c); err == nil && !st.IsDir() {
+			return c
+		}
+	}
+	return ""
+}
+
 func openBrowser(url string) {
+	if os.Getenv("SCHED_APPMODE") == "1" {
+		appMode = true
+		return
+	}
 	switch runtime.GOOS {
 	case "windows":
+		if b := findAppBrowser(); b != "" {
+			prof := filepath.Join(os.Getenv("LocalAppData"), "排程助手", "profile")
+			os.MkdirAll(prof, 0755)
+			cmd := exec.Command(b, "--app="+url, "--window-size=1500,900", "--user-data-dir="+prof,
+				"--no-first-run", "--no-default-browser-check", "--disable-features=Translate")
+			if cmd.Start() == nil {
+				appMode = true
+				return
+			}
+		}
 		exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
 	case "darwin":
 		exec.Command("open", url).Start()
@@ -884,6 +917,11 @@ func main() {
 		mu.Unlock()
 		w.Write([]byte("ok"))
 	})
+	mux.HandleFunc("/api/bye", func(w http.ResponseWriter, r *http.Request) { // 視窗關閉（重新整理時會馬上又 ping）
+		mu.Lock()
+		byeAt = time.Now()
+		mu.Unlock()
+	})
 	mux.HandleFunc("/api/quit", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("bye"))
 		go func() { time.Sleep(300 * time.Millisecond); os.Exit(0) }()
@@ -971,7 +1009,12 @@ func main() {
 			mu.Lock()
 			idle := time.Since(lastPing)
 			p := pinged
+			bye, lp := byeAt, lastPing
+			am := appMode
 			mu.Unlock()
+			if am && !bye.IsZero() && lp.Before(bye) && time.Since(bye) > 6*time.Second {
+				os.Exit(0) // 獨立視窗已關閉
+			}
 			if (p && idle > 40*time.Second) || (!p && idle > 120*time.Second) {
 				os.Exit(0)
 			}
