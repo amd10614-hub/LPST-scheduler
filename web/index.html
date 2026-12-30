@@ -155,7 +155,7 @@ table.t tr.cs td{background:#DDEBF7}table.t tr.cr td{background:#E4D7F5}table.t 
 </head>
 <body>
 <header>
-<h1>Layout 排程助手 <small id="ver" style="font-size:12px;font-weight:400;color:#aab"></small></h1>
+<h1>Layout 排程助手 <small id="ver" style="font-size:12px;font-weight:400;color:#aab;cursor:pointer;text-decoration:underline dotted" onclick="checkUpd()" title="點擊檢查更新"></small></h1>
 <nav id="nav"></nav>
 <span style="flex:1"></span>
 <span class="hint" id="sync" style="color:#aab"></span>
@@ -257,13 +257,23 @@ addEventListener('dragleave',e=>{if(dropN>0&&--dropN===0)document.body.classList
 addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
 addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length){e.preventDefault();dropN=0;document.body.classList.remove('drop');const f=e.dataTransfer.files[0];
   if(/\.xlsx$/i.test(f.name)) ctlDlg(f); else toast('請拖入工程管控表（.xlsx）')}});
+async function checkUpd(){
+  toast('檢查更新中…');
+  let j; try{ j=await fetch('/api/update').then(r=>r.json()) }catch(e){toast('檢查失敗：'+e);return}
+  if(!j.newer){toast('目前已是最新版 v'+j.version);return}
+  if(!confirm('有新版 '+j.newer+'（目前 v'+j.version+'）。\n要現在更新嗎？程式會自動重新開啟，資料不會遺失。')) return;
+  toast('下載更新中，請稍候…');
+  const r=await fetch('/api/update',{method:'POST'}).then(r=>r.json()).catch(e=>({error:String(e)}));
+  if(r.error){toast(r.error);return}
+  document.body.innerHTML='<p style="padding:40px;font-size:18px">已更新，新版視窗會自動開啟。這個舊視窗可以關閉。</p>'; setTimeout(()=>window.close(),1500);
+}
 function doReset(){ if(confirm('要清空成空白專案嗎？目前的所有資料會被覆蓋（建議先「匯出專案檔」備份）。')) api({op:'reset'}) }
 async function quit(){ if(confirm('結束排程助手？')){ await fetch('/api/quit'); document.body.innerHTML='<p style="padding:40px;font-size:18px">已結束。</p>'; setTimeout(()=>window.close(),300) } }
 addEventListener('pagehide',()=>navigator.sendBeacon('/api/bye'));
 setInterval(()=>fetch('/api/ping').catch(()=>{}),10000); fetch('/api/ping');
 
 function syncInfo(){let bn=el('banner'); if(!bn){bn=document.createElement('div');bn.id='banner';bn.style.cssText='background:#c0220f;color:#fff;padding:8px 20px;flex:none;display:none;font-size:14px';el('tools').before(bn)}
-  if(S&&S.loadErr){bn.style.display='block';bn.textContent='⚠ 資料檔讀不到，目前無法修改（'+S.loadErr+'）。請確認檔案沒有被 Excel 開著，程式會自動重試。'}else bn.style.display='none';const v=el('ver'); if(v&&S&&S.version&&S.version!=='0') v.textContent='v'+S.version;const e=el('sync'); if(e&&S) e.textContent=(S.updatedAt?'最後更新 '+(S.updatedBy||'')+' '+S.updatedAt.slice(5,16):''); if(e&&S) e.title='資料位置：'+S.dataPath+'\n程式版本：'+S.version}
+  if(S&&S.loadErr){bn.style.display='block';bn.textContent='⚠ 資料檔讀不到，目前無法修改（'+S.loadErr+'）。請確認檔案沒有被 Excel 開著，程式會自動重試。'}else bn.style.display='none';const v=el('ver'); if(v&&S&&S.version&&S.version!=='0') v.textContent='v'+S.version+(S.newer?'　⬆ 有新版 '+S.newer+'（點擊更新）':'');if(v&&S.newer)v.style.color='#ffb347';const e=el('sync'); if(e&&S) e.textContent=(S.updatedAt?'最後更新 '+(S.updatedBy||'')+' '+S.updatedAt.slice(5,16):''); if(e&&S) e.title='資料位置：'+S.dataPath+'\n程式版本：'+S.version}
 setInterval(async()=>{
   if(!S||dragKey||el('dlg').open) return;
   try{const r=await fetch('/api/state');const j=await r.json();

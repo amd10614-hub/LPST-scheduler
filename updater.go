@@ -52,7 +52,48 @@ func updateBase() string {
 	return "https://github.com/" + ghRepo
 }
 
-// 啟動時到 GitHub Releases 看有沒有較新的版本（tag 為 v+建置時間）；有就下載、換掉自己並重新啟動。回傳 true＝已交棒，應結束目前程式
+// 問 GitHub 最新的版本 tag（例如 v1.7）；失敗回傳空字串
+func latestTag() string {
+	cli := &http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := cli.Get(updateBase() + "/releases/latest")
+	if err != nil {
+		return ""
+	}
+	resp.Body.Close()
+	loc := resp.Header.Get("Location")
+	i := strings.LastIndex(loc, "/tag/v")
+	if i < 0 {
+		return ""
+	}
+	return loc[i+len("/tag/"):]
+}
+
+var newerTag string // 背景檢查到的較新版本（空白＝沒有）
+
+// 檢查一次；回傳較新的 tag（沒有則空白）
+func checkNewer() string {
+	my := myVersion()
+	if my == "0" {
+		return ""
+	}
+	tag := latestTag()
+	if tag != "" && verGreater(strings.TrimPrefix(tag, "v"), my) {
+		newerTag = tag
+	} else if tag != "" {
+		newerTag = ""
+	}
+	return newerTag
+}
+
+// 開著的時候每 10 分鐘背景檢查一次
+func watchUpdates() {
+	for {
+		time.Sleep(10 * time.Minute)
+		checkNewer()
+	}
+}
+
+// 到 GitHub Releases 看有沒有較新的版本；有就下載、換掉自己並重新啟動。回傳 true＝已交棒，應結束目前程式
 func selfUpdate() bool {
 	self, err := os.Executable()
 	if err != nil {
@@ -63,19 +104,8 @@ func selfUpdate() bool {
 	if my == "0" { // 開發版不更新
 		return false
 	}
-	cli := &http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := cli.Get(updateBase() + "/releases/latest")
-	if err != nil {
-		return false
-	}
-	resp.Body.Close()
-	loc := resp.Header.Get("Location")
-	i := strings.LastIndex(loc, "/tag/v")
-	if i < 0 {
-		return false
-	}
-	tag := loc[i+len("/tag/"):]
-	if !verGreater(strings.TrimPrefix(tag, "v"), my) {
+	tag := latestTag()
+	if tag == "" || !verGreater(strings.TrimPrefix(tag, "v"), my) {
 		return false
 	}
 	dl := &http.Client{Timeout: 90 * time.Second}

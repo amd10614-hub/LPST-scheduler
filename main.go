@@ -314,7 +314,7 @@ func buildState() map[string]interface{} {
 		bv = append(bv, v)
 	}
 	del := proj.doneViews(time.Now())
-	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "version": myVersion(), "pathLocked": defaultShared != "", "loadErr": loadErr, "locked": true, "requests": proj.Requests}
+	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "version": myVersion(), "pathLocked": defaultShared != "", "loadErr": loadErr, "newer": newerTag, "locked": true, "requests": proj.Requests}
 }
 
 type op struct {
@@ -793,6 +793,7 @@ func main() {
 		return
 	}
 
+	go watchUpdates()
 	if selfUpdate() {
 		return
 	}
@@ -1002,6 +1003,18 @@ func main() {
 		}
 		undoStack = append(undoStack, snap)
 		jsonOut(w, map[string]interface{}{"state": buildState(), "res": res})
+	})
+	mux.HandleFunc("/api/update", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" { // 立即更新並重新啟動
+			if selfUpdate() {
+				jsonOut(w, map[string]interface{}{"ok": true})
+				go func() { time.Sleep(600 * time.Millisecond); os.Exit(0) }()
+				return
+			}
+			jsonOut(w, map[string]interface{}{"error": "更新失敗（連不到 GitHub、或檔案被占用），請稍後再試"})
+			return
+		}
+		jsonOut(w, map[string]interface{}{"version": myVersion(), "newer": checkNewer()})
 	})
 	mux.HandleFunc("/api/auth", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Pwd string }
