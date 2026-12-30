@@ -50,6 +50,7 @@ body.em .card{cursor:grab}
 .isob.v{color:#17806F;border-color:#17806F;background:#e6f5f1}.isob.x{color:#c0220f;border-color:#c0220f;background:#fdeceb}.isob.q{color:#666;border-color:#999;background:#f3f3f3}
 #drawer{position:absolute;right:0;top:0;bottom:0;width:374px;transform:translateX(360px);transition:transform .2s;z-index:6;display:flex}
 #drawer.open{transform:none}
+#drawer .aab{position:absolute;right:14px;bottom:14px;z-index:3;box-shadow:0 2px 8px #0004}
 #drawer .inner{width:360px;overflow-y:auto;background:#fff8ee;border:1px dashed var(--line);border-right:none;border-radius:12px 0 0 12px;box-shadow:-4px 0 18px #0003;padding:10px}
 #drawer .tab{width:14px;background:#B4410A;color:#fff;border-radius:8px 0 0 8px;writing-mode:vertical-rl;font-size:12px;display:flex;align-items:center;justify-content:center;height:130px;margin-top:20px;cursor:pointer}
 #drawer .inner .col{width:auto;min-width:0;border:none;background:none;padding:0;max-height:none;overflow:visible}
@@ -345,7 +346,6 @@ function render(){
     <span class="sp"></span>
     ${zoomCtl()}
     <div class="eg"><button onclick="api({op:'autosortAll',sec:'${tab}'})" title="每人依主辦催繳日由早到晚、FSR／舊機台排後面重排（鎖定的不動）">依規則自動排序全部</button>
-    <button onclick="api({op:'autoAssign',sec:'${tab}'})" title="把「未分配」的機台逐台分給最早做完的人">自動分配未分配機台</button>
     <span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="把工程管控表（.xlsx）拖到這裡，或點一下選檔">📥 拖入工程管控表</span>
     <button onclick="openSettings()">設定</button>
     <span class="hint">選一個狀態，再點字卡套用；右鍵＝取消選擇；「清除狀態」可把字卡恢復成無狀態；拖曳字卡＝換人／改順序</span></div>`:`<div id="lgi" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;flex:1">${LG}</div>
@@ -356,12 +356,12 @@ function render(){
   el('main').innerHTML=(editMode?reqPanel()+`<div id="rsz" style="left:${NPW}px" title="拖曳調整寬度，雙擊恢復預設" onmousedown="rszStart(event)" ondblclick="setNpw(310)"></div>`:'')+`<div id="ladd" style="left:${editMode?NPW:0}px" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)"><div class="edge"></div><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw" style="--base:${editMode?NPW:0}px;padding-right:${pinned?374:0}px"><div class="board">`+people.map(colHtml).join('')+'</div></div>'+
    `<div id="drawer" class="${(drawerOpen||pinned)?'open':''}" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)" ondragenter="this.classList.add('open')">
      <div class="tab">未分配 ${pool?pool.units.length:0}</div>
-     <div class="inner"><div class="pinbar"><button class="pinb ${pinned?'on':''}" onclick="togglePin()" title="${pinned?'取消釘住':'釘住'}">📌</button></div>${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div></div>`;
+     ${editMode?`<button class="pri aab" onclick="api({op:'autoAssign',sec:'${tab}'})" title="把「未分配」的完工機台逐台分給最早做完的人">自動分配未分配機台</button>`:''}<div class="inner"><div class="pinbar"><button class="pinb ${pinned?'on':''}" onclick="togglePin()" title="${pinned?'取消釘住':'釘住'}">📌</button></div>${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div></div>`;
   applyZoom();
   const rp=el('reqp'); if(rp) rp.style.top=el('main').getBoundingClientRect().top+'px';
 }
 const zoomCtl=()=>`<span class="zoom"><button onclick="zoom(-10)" title="縮小">－</button><span>${Math.round(Z*100)}%</span><button onclick="zoom(10)" title="放大">＋</button></span>`;
-let pinned=localStorage.getItem('pin')==='1', Z=parseFloat(localStorage.getItem('z'))||1;
+let pinned=localStorage.getItem('pin')!=='0', Z=parseFloat(localStorage.getItem('z'))||1;
 function togglePin(){pinned=!pinned;localStorage.setItem('pin',pinned?'1':'0');render()}
 function zoom(d){Z=Math.min(1.6,Math.max(.5,Math.round((Z+d/100)*10)/10));localStorage.setItem('z',Z);render()}
 function applyZoom(){const m=el('main'); if(!m) return; m.style.setProperty('--z',Z); m.style.setProperty('--bh',Math.max(200,(m.clientHeight-17)/Z-34)+'px')}
