@@ -398,6 +398,33 @@ func autoSort(p *Project, b *Block) {
 	})
 }
 
+// 狀態互斥：先全部清掉，再套選到的那一個（none＝無狀態）
+func applyMark(u *Unit, mark string) {
+	u.Yellow, u.Retreat, u.Grey, u.FSROv, u.OldOv = false, false, false, "no", "no"
+	if u.Verify != "" && mark != "self" && mark != "gt" {
+		u.Verify, u.GtAt = "", ""
+	}
+	switch mark {
+	case "yellow":
+		u.Yellow = true
+	case "fsr":
+		u.FSROv = "yes"
+	case "retreat":
+		u.Retreat = true
+	case "grey":
+		u.Grey = true
+	case "old":
+		u.OldOv = "yes"
+	case "self":
+		u.Verify, u.GtAt = "self", ""
+	case "gt":
+		u.Verify = "gt"
+		if u.GtAt == "" {
+			u.GtAt = time.Now().Format("2006-01-02")
+		}
+	}
+}
+
 func apply(o op) error {
 	switch o.Op {
 	case "move", "moveTo", "reorder", "edit", "setMark", "setIso", "deliver", "check", "request":
@@ -486,6 +513,9 @@ func apply(o op) error {
 		u.Rows = n.Rows
 		u.Yellow, u.Grey, u.Retreat, u.ISO, u.ISODue = n.Yellow, n.Grey, n.Retreat, n.ISO, n.ISODue
 		u.MinStart, u.FixStart, u.FixEnd, u.DaysOverride = n.MinStart, n.FixStart, n.FixEnd, n.DaysOverride
+		if o.Joined != "" { // 編輯視窗改了狀態：與工具列相同的狀態規則
+			applyMark(u, o.Joined)
+		}
 	case "request":
 		u := proj.Units[o.Key]
 		if u == nil {
@@ -548,30 +578,7 @@ func apply(o op) error {
 		if u == nil {
 			return fmt.Errorf("找不到機台")
 		}
-		// 狀態互斥：先全部清掉，再套選到的那一個
-		u.Yellow, u.Retreat, u.Grey, u.FSROv, u.OldOv = false, false, false, "no", "no"
-		if u.Verify != "" && o.Joined != "self" && o.Joined != "gt" {
-			u.Verify, u.GtAt = "", ""
-		}
-		switch o.Joined {
-		case "yellow":
-			u.Yellow = true
-		case "fsr":
-			u.FSROv = "yes"
-		case "retreat":
-			u.Retreat = true
-		case "grey":
-			u.Grey = true
-		case "old":
-			u.OldOv = "yes"
-		case "self":
-			u.Verify, u.GtAt = "self", ""
-		case "gt":
-			u.Verify = "gt"
-			if u.GtAt == "" {
-				u.GtAt = time.Now().Format("2006-01-02")
-			}
-		}
+		applyMark(u, o.Joined)
 	case "setIso":
 		u := proj.Units[o.Key]
 		if u == nil {

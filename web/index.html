@@ -559,6 +559,7 @@ function deliver(key){
 }
 
 function findUnit(key){for(const b of S.blocks)for(const u of b.units)if(u.key===key)return [u,b];return [null,null]}
+const curMark=u=>u.verify==='self'?'self':u.verify==='gt'?'gt':u.grey?'grey':u.retreat?'retreat':u.yellow?'yellow':u.fsr?'fsr':(u.old||u.oldColor)?'old':'';
 function editUnit(key,target){
   const isNew=!key; let u,b;
   if(isNew){u={eq:'',micap:'',loc:'',turn:'',due0:'',rows:[{bs:'BG',pts:0,note:''}],yellow:false,grey:false,retreat:false,iso:'',minStart:'',fixStart:'',fixEnd:'',daysOverride:0}}
@@ -575,7 +576,7 @@ function editUnit(key,target){
    <label>SG 點數</label><div class="row2"><input type="number" id="f_sg" value="${sg?sg.pts:''}" step="0.5"><input type="text" id="f_sgn" placeholder="SG 備註" value="${esc(sg?sg.note:'')}"></div>
    <label>Turn Over 日期</label><input type="date" id="f_turn" value="${esc(u.turn)}">
    <label>原預計繳交日</label><input type="date" id="f_due0" value="${esc(u.due0)}">
-   <label>標示</label><div><label><input type="checkbox" id="f_y" ${u.yellow?'checked':''}> 主辦催圖</label>　<label><input type="checkbox" id="f_r" ${u.retreat?'checked':''}> 退圖</label>　<label><input type="checkbox" id="f_g" ${u.grey?'checked':''}> 灰底</label></div>
+   <label>狀態</label><div style="display:flex;flex-wrap:wrap;gap:4px 14px">${[['','無狀態'],...MARKS.map(([k,n])=>[k,n])].map(([k,n])=>`<label><input type="radio" name="f_mk" value="${k}" ${curMark(u)===k?'checked':''}> ${n}</label>`).join('')}</div>
    <label>有無ISO圖</label><select id="f_iso"><option value="">待確認</option><option value="有" ${u.iso==='有'?'selected':''}>有</option><option value="無" ${u.iso==='無'?'selected':''}>無</option></select>
    <label>最早開始日</label><input type="date" id="f_min" value="${esc(u.minStart)}">
    <label>固定期間</label><div class="row2"><input type="date" id="f_fs" value="${esc(u.fixStart)}"><input type="date" id="f_fe" value="${esc(u.fixEnd)}"></div>
@@ -591,12 +592,12 @@ function editUnit(key,target){
     if(v('f_sg')!==''||v('f_sgn')) rows.push({bs:'SG',pts:parseFloat(v('f_sg'))||0,note:v('f_sgn'),done:sg?sg.done:''});
     if(!rows.length){toast('請至少填 BG 或 SG 點數');return}
     const unit={key:u.key||'',eq:isNew?v('f_eq'):u.eq,micap:v('f_micap'),loc:v('f_loc'),turn:v('f_turn'),due0:v('f_due0'),rows,
-      yellow:el('f_y').checked,retreat:el('f_r').checked,grey:el('f_g').checked,iso:v('f_iso'),isoDue:u.isoDue||'',
+      yellow:u.yellow||false,retreat:u.retreat||false,grey:u.grey||false,iso:v('f_iso'),isoDue:u.isoDue||'',
       minStart:v('f_min'),fixStart:v('f_fs'),fixEnd:v('f_fe'),daysOverride:parseInt(v('f_days'))||0};
     if((unit.fixStart&&!unit.fixEnd)||(!unit.fixStart&&unit.fixEnd)){toast('固定期間要同時填開始與結束');return}
     el('dlg').close();
-    if(isNew){const [sec,name]=el('f_to').value.split('|');api({op:'add',sec,name,unit})}
-    else api({op:'edit',key:u.key,unit});
+    if(isNew){const [sec,name]=el('f_to').value.split('|');const mk=document.querySelector('input[name=f_mk]:checked').value;unit.yellow=mk==='yellow';unit.retreat=mk==='retreat';unit.grey=mk==='grey';api({op:'add',sec,name,unit})}
+    else{ const mk=document.querySelector('input[name=f_mk]:checked').value; api({op:'edit',key:u.key,unit,joined:(mk!==curMark(u))?(mk||'none'):''}) }
   };
 }
 function removeUnit(key){ if(confirm('確定刪除這台機台？（若是已交付，請用「已交付」而不是刪除）')){el('dlg').close();api({op:'remove',key})} }
