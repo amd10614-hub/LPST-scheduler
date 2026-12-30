@@ -168,7 +168,11 @@ table.t tr.cq td{background:#FCD5B4}table.t tr.cs td{background:#DDEBF7}table.t 
 #ladd .addc b{font-size:84px;line-height:1;font-weight:300}#ladd .addc span{font-size:15px;font-weight:700}
 #ladd .edge{position:absolute;left:0;top:0;bottom:0;width:6px;background:linear-gradient(90deg,#B4410A55,transparent)}
 #ladd.hov .edge{display:none}
-#bw{transition:padding-left .2s;padding-left:var(--base,0px)}
+#bw{transition:padding-left .2s,margin-right .2s;padding-left:var(--base,0px)}
+#bw:has(~ #drawer.open){margin-right:374px}
+body.simple #main .card .pts,body.simple #main .card .chips,body.simple #main .card .ft,body.simple #main .card .due small,body.simple #main .card .kv,body.simple #main .card .badge{display:none!important}
+body.simple #main .card{padding:8px 12px;margin-top:6px}body.simple #main .card .r1{min-height:24px}
+body.simple #main .col .pg:nth-child(2){display:none}
 #ladd.hov ~ #bw{padding-left:calc(var(--base,0px) + 372px)!important}
 .tools .eg{display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-basis:100%}
 .cpy{padding:0 6px;font-size:12px;margin-left:6px}
@@ -333,7 +337,7 @@ function render(){
   el('legend').innerHTML='<b>顏色說明：</b>'+[['自主驗證','#DDEBF7'],['總套驗證中','#FCD5B4'],['退圖','#E4D7F5'],['主辦催圖','#FFF2CC'],['舊機台','#C6EFCE'],['FSR','#F8BBD0'],['職等考機台','#D9D9D9']].map(([n,c])=>`<i style="background:${c}">${n}</i>`).join('')
     +'<i style="background:#FFFF00">已逾期</i><i style="color:#FF0000;background:#fff">今天到期（紅字）</i><i style="color:#0070C0;background:#fff">本週要交（藍字）</i>';
   const LG=el('legend').innerHTML; el('legend').style.display='';
-  document.body.classList.toggle('em',editMode);
+  document.body.classList.toggle('em',editMode); document.body.classList.toggle('simple',simple);
   el('nav').innerHTML=[['A12','A1A2'],['A3','A3／A3M2'],['sub','已繳交（'+subList().length+'）'],['done','已完成（'+S.delivered.length+'）'],['rules','規則說明']]
     .map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('');
   if(tab==='sub') return renderSub();
@@ -353,18 +357,27 @@ function render(){
     <span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="把工程管控表（.xlsx）拖到這裡，或點一下選檔">📥 拖入工程管控表</span>
     <button onclick="openSettings()">設定</button>
     <span class="hint">選一個狀態，再點字卡套用；右鍵＝取消選擇；「清除狀態」可把字卡恢復成無狀態；拖曳字卡＝換人／改順序</span></div>`:`<div id="lgi" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;flex:1">${LG}</div>
+    <button style="align-self:center;padding:4px 10px" onclick="toggleView()" title="切換字卡顯示：完整資訊／簡單資訊（只顯示機台碼、日期）">顯示：${simple?'簡單':'完整'}</button>
     ${zoomCtl()}
     <span class="hint">共 ${bl.reduce((a,b)=>a+b.units.length,0)} 台（未交付）｜今天 ${today()}</span>`);
   if(!editMode) el('legend').style.display='none';
   const people=bl.filter(b=>b.name!=='');
-  el('main').innerHTML=(editMode?reqPanel()+`<div id="rsz" style="left:${NPW}px" title="拖曳調整寬度，雙擊恢復預設" onmousedown="rszStart(event)" ondblclick="setNpw(310)"></div>`:'')+`<div id="ladd" style="left:${editMode?NPW:0}px" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)"><div class="edge"></div><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw" style="--base:${editMode?NPW:0}px;padding-right:${pinned?374:0}px"><div class="board">`+people.map(colHtml).join('')+'</div></div>'+
+  const _sv=saveScroll();
+  el('main').innerHTML=(editMode?reqPanel()+`<div id="rsz" style="left:${NPW}px" title="拖曳調整寬度，雙擊恢復預設" onmousedown="rszStart(event)" ondblclick="setNpw(310)"></div>`:'')+`<div id="ladd" style="left:${editMode?NPW:0}px" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)"><div class="edge"></div><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw" style="--base:${editMode?NPW:0}px"><div class="board">`+people.map(colHtml).join('')+'</div></div>'+
    `<div id="drawer" class="${(drawerOpen||pinned)?'open':''}" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)" ondragenter="this.classList.add('open')">
      <div class="tab">未分配 ${pool?pool.units.length:0}</div>
      ${editMode?`<button class="pri aab" onclick="api({op:'autoAssign',sec:'${tab}'})" title="把「未分配」的完工機台逐台分給最早做完的人">自動分配未分配機台</button>`:''}<div class="inner"><div class="pinbar"><button class="pinb ${pinned?'on':''}" onclick="togglePin()" title="${pinned?'取消釘住':'釘住'}">📌</button></div>${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div></div>`;
-  applyZoom();
+  applyZoom(); restoreScroll(_sv);
   const rp=el('reqp'); if(rp) rp.style.top=el('main').getBoundingClientRect().top+'px';
 }
 const zoomCtl=()=>`<span class="zoom"><button onclick="zoom(-10)" title="縮小">－</button><span>${Math.round(Z*100)}%</span><button onclick="zoom(10)" title="放大">＋</button></span>`;
+// 重畫畫面時保留捲動位置（更新鎖定／狀態後不要跳回最左邊）
+function saveScroll(){const bw=el('bw'); if(!bw) return null; const cols={}; document.querySelectorAll('#bw .col').forEach(c=>{cols[c.dataset.id]=c.scrollTop}); const di=document.querySelector('#drawer .inner'), rp=el('reqp');
+  return {l:bw.scrollLeft,cols,d:di?di.scrollTop:0,r:rp?rp.scrollTop:0}}
+function restoreScroll(v){if(!v) return; const bw=el('bw'); if(!bw) return; bw.style.scrollBehavior='auto'; bw.scrollLeft=v.l; document.querySelectorAll('#bw .col').forEach(c=>{if(v.cols[c.dataset.id]!=null) c.scrollTop=v.cols[c.dataset.id]}); const di=document.querySelector('#drawer .inner'), rp=el('reqp'); if(di) di.scrollTop=v.d; if(rp) rp.scrollTop=v.r}
+// 顯示模式：完整資訊／簡單資訊（只顯示機台碼、日期）
+let simple=localStorage.getItem('vm')==='s';
+function toggleView(){simple=!simple; localStorage.setItem('vm',simple?'s':'f'); render()}
 let pinned=localStorage.getItem('pin')!=='0', Z=parseFloat(localStorage.getItem('z'))||1;
 function togglePin(){pinned=!pinned;localStorage.setItem('pin',pinned?'1':'0');render()}
 function zoom(d){Z=Math.min(1.6,Math.max(.5,Math.round((Z+d/100)*10)/10));localStorage.setItem('z',Z);render()}
