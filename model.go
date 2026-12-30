@@ -93,11 +93,12 @@ type Unit struct {
 	Sec           string  `json:"sec"`
 	DeliveredTo   string  `json:"deliveredTo"`
 	Logs          []Log   `json:"logs"`
-	Locked        bool    `json:"locked"`    // 鎖定排程：自動排序不會動它
-	LockedFix     bool    `json:"lockedFix"` // 固定期間是鎖定時自動寫入的（解除時一併清掉）
-	Verify        string  `json:"verify"`    // ""＝未交付；self＝自主驗證（按「已交付」）；gt＝總套驗證中（按「檢查中」）
-	GtAt          string  `json:"gtAt"`      // 進入總套驗證中的日期，滿 5 天自動移到已完成
-	Prog          string  `json:"prog"`      // 管控表匯入：done＝完工；wip＝未完工（鎖定在未分配）；空白＝一般
+	StatusLocked  bool    `json:"statusLocked"` // 鎖定狀態：工具列／編輯視窗不能改它的狀態
+	Locked        bool    `json:"locked"`       // 鎖定排程：自動排序不會動它
+	LockedFix     bool    `json:"lockedFix"`    // 固定期間是鎖定時自動寫入的（解除時一併清掉）
+	Verify        string  `json:"verify"`       // ""＝未交付；self＝自主驗證（按「已交付」）；gt＝總套驗證中（按「檢查中」）
+	GtAt          string  `json:"gtAt"`         // 進入總套驗證中的日期，滿 5 天自動移到已完成
+	Prog          string  `json:"prog"`         // 管控表匯入：done＝完工；wip＝未完工（鎖定在未分配）；空白＝一般
 	PipeP         float64 `json:"pipeP"`
 	TestP         float64 `json:"testP"`
 }

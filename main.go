@@ -485,7 +485,7 @@ func applyMark(u *Unit, mark string) {
 
 func apply(o op) error {
 	switch o.Op {
-	case "move", "moveTo", "reorder", "edit", "setMark", "setIso", "deliver", "check", "request", "lock":
+	case "move", "moveTo", "reorder", "edit", "setMark", "setIso", "deliver", "check", "request", "lock", "lockStatus":
 		if u := proj.Units[o.Key]; u != nil && u.Prog == "wip" {
 			return fmt.Errorf("%s 還沒完工（配管 %d%%／測試 %d%%），已鎖定，無法更動", u.Eq, int(u.PipeP*100+.5), int(u.TestP*100+.5))
 		}
@@ -569,9 +569,13 @@ func apply(o op) error {
 		n := o.Unit
 		u.Micap, u.Loc, u.Turn, u.Due0 = n.Micap, n.Loc, n.Turn, n.Due0
 		u.Rows = n.Rows
+		oy, og, or := u.Yellow, u.Grey, u.Retreat
 		u.Yellow, u.Grey, u.Retreat, u.ISO, u.ISODue = n.Yellow, n.Grey, n.Retreat, n.ISO, n.ISODue
+		if u.StatusLocked { // 鎖定狀態的機台，狀態不被編輯視窗改動
+			u.Yellow, u.Grey, u.Retreat = oy, og, or
+		}
 		u.MinStart, u.FixStart, u.FixEnd, u.DaysOverride = n.MinStart, n.FixStart, n.FixEnd, n.DaysOverride
-		if o.Joined != "" { // 編輯視窗改了狀態：與工具列相同的狀態規則
+		if o.Joined != "" && !u.StatusLocked { // 編輯視窗改了狀態：與工具列相同的狀態規則
 			applyMark(u, o.Joined)
 		}
 	case "request":
@@ -670,7 +674,16 @@ func apply(o op) error {
 		if u == nil {
 			return fmt.Errorf("找不到機台")
 		}
+		if u.StatusLocked {
+			return fmt.Errorf("這台已鎖定狀態，先解除「鎖定狀態」才能改")
+		}
 		applyMark(u, o.Joined)
+	case "lockStatus": // 鎖定狀態 toggle
+		u := proj.Units[o.Key]
+		if u == nil {
+			return fmt.Errorf("找不到機台")
+		}
+		u.StatusLocked = !u.StatusLocked
 	case "lock": // on／off／toggle
 		u := proj.Units[o.Key]
 		if u == nil || proj.blockOf(o.Key) == nil || proj.blockOf(o.Key).Name == "" {
