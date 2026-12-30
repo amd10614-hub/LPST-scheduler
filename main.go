@@ -745,6 +745,11 @@ func apply(o op) error {
 			return fmt.Errorf("找不到機台")
 		}
 		b := proj.ensureBlock(u.Sec, u.Person)
+		if i := strings.Index(o.To, "|"); i > 0 { // 退圖給指定的人（預設是原本的繪圖者）
+			if tb := proj.findBlock(o.To[:i], o.To[i+1:]); tb != nil && tb.Name != "" {
+				b = tb
+			}
+		}
 		stamp := time.Now().Format("2006-01-02 15:04")
 		if o.Name != "" && len(u.Rows) > 1 {
 			idx := -1

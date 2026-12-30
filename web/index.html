@@ -608,7 +608,7 @@ function doneRows(){
   const list=S.delivered.filter(u=>!q||u.eq.toLowerCase().includes(q)||String(u.micap||'').toLowerCase().includes(q));
   return `<tr><th>機台EQ</th><th>Micap</th><th>BG/SG</th><th>點數</th><th>繪圖者</th><th>區域</th><th>位置</th><th>交付日</th><th>繳交總套</th><th>備註</th><th></th></tr>`+
    (list.length?list.map(u=>u.rows.map((r,i)=>`<tr class="${cl(u)}"><td>${esc(u.eq)}<button class="cpy" onclick="copyEq('${esc(u.eq)}')" title="複製機台碼">複製</button></td><td>${esc(u.micap)}</td><td>${r.bs}</td><td>${fmt(r.pts)}</td><td>${esc(u.person)}</td><td>${SECN[u.sec]||''}</td><td>${esc(u.loc)}</td><td>${esc(u.showDate)}</td><td>${esc(u.showTo||"")}</td><td>${esc([r.note,...(i===0?(u.logs||[]).map(l=>l.text):[])].filter(Boolean).join("；"))}</td>
-     <td><button onclick="api({op:'undeliver',key:'${esc(u.key)}',name:'${u.rows.length>1?r.bs:''}'})" title="${r.bs} 回到排程，變成退圖">${u.rows.length>1?r.bs+' ':''}退圖</button></td></tr>`).join('')).join(''):'<tr><td colspan="11" class="hint">沒有符合的機台</td></tr>');
+     <td><button onclick="retreatDlg('${esc(u.key)}','${u.rows.length>1?r.bs:''}')" title="${r.bs} 回到排程，變成退圖（可選要給誰）">${u.rows.length>1?r.bs+' ':''}退圖</button></td></tr>`).join('')).join(''):'<tr><td colspan="11" class="hint">沒有符合的機台</td></tr>');
 }
 function renderDone(){
   const keep=document.activeElement&&document.activeElement.id==='dq';
@@ -663,6 +663,16 @@ function delPerson(sec,name){
   d.showModal();
   el('dp_ok').onclick=async()=>{const by=el('dp_by').value.trim(); if(!by){toast('請填寫你的名字');return} localStorage.setItem('who',by); d.close();
     await api({op:'request',type:'delPerson',sec,name,by,reason:el('dp_r').value.trim()}); toast('已送出請求，等待編輯者核准')};
+}
+function retreatDlg(key,name){
+  const u=S.delivered.find(x=>x.key===key); if(!u) return;
+  const def=(u.sec||'')+'|'+(u.person||'');
+  const opts=S.blocks.filter(b=>b.name).map(b=>`<option value="${esc(b.sec+'|'+b.name)}" ${b.sec+'|'+b.name===def?'selected':''}>${SECN[b.sec]||b.sec}｜${esc(b.name)}</option>`).join('');
+  const d=el('dlg');
+  d.innerHTML=`<h2>退圖：${esc(u.eq)}${name?'（'+name+'）':''}</h2><div class="grid" style="grid-template-columns:90px 1fr"><label>退給</label><select id="rt_to">${opts}</select></div>
+   <div class="hint" style="margin-top:8px">預設是原本的繪圖者；會回到他的排程最後面，變成退圖（紫色）。</div>
+   <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="rt_ok">退圖</button></div>`;
+  d.showModal(); el('rt_ok').onclick=()=>{const to=el('rt_to').value; d.close(); api({op:'undeliver',key,name,to})};
 }
 function setSupport(sec,name,home){
   if(home&&!confirm(name+' 設為「支援」：當 '+(SECN[sec]||sec)+' 沒有任何晚交機台時，會自動把他的機台併回 '+(SECN[home]||home)+'，並刪掉他在 '+(SECN[sec]||sec)+' 的欄位（會有通知）。確定嗎？')) return;
@@ -814,8 +824,8 @@ function buildDeck(){
       '■ 自主驗證 → 總套驗證中，滿 5 天自動移到已完成']},
     {type:'table',x:7.2,y:1.35,cols:[1.2,1.5,1.2,1.2],rowH:.42,headH:.45,head:['機台類別','點數','BG','SG'].map(t=>({t,fill:'#1B2433',color:'#FFFFFF',bold:true,align:'c',size:12})),rows:bandRows.map(r=>r.map(c=>({...c,fill:'#FFFFFF',size:12})))},
     {type:'text',x:.5,y:5.75,w:3,h:.35,t:'顏色說明',size:13,bold:true,color:'#5B6070'}];
-  leg.forEach(([n,c],i)=>rs.push({type:'rect',x:.5+i*1.78,y:6.15,w:1.65,h:.4,fill:c,t:n,size:12,color:'#1B2433',align:'c'}));
-  rs.push({type:'rect',x:.5,y:6.62,w:1.65,h:.38,fill:'#FFFF00',t:'已逾期',size:12,color:'#000000',align:'c'},{type:'text',x:2.3,y:6.62,w:2.4,h:.38,t:'今天到期',size:12,color:'#FF0000'},{type:'text',x:4.7,y:6.62,w:2.6,h:.38,t:'本週要交',size:12,color:'#0070C0'});
+  leg.forEach(([n,c],i)=>rs.push({type:'rect',x:.45+i*1.25,y:6.15,w:1.2,h:.4,fill:c,t:n,size:11,color:'#1B2433',align:'c'}));
+  rs.push({type:'rect',x:.45+7*1.25,y:6.15,w:1.2,h:.4,fill:'#FFFF00',t:'已逾期',size:11,color:'#000000',align:'c'},{type:'rect',x:.45+8*1.25,y:6.15,w:1.2,h:.4,fill:'#FFFFFF',t:'今天到期',size:11,color:'#FF0000',align:'c'},{type:'rect',x:.45+9*1.25,y:6.15,w:1.2,h:.4,fill:'#FFFFFF',t:'本週要交',size:11,color:'#0070C0',align:'c'});
   slides.push({shapes:rs});
   // 人員總表
   const people=S.blocks.filter(b=>b.name!=='');
