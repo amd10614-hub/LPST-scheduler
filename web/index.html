@@ -533,8 +533,8 @@ const subList=()=>{const o=[]; S.blocks.forEach(b=>b.units.forEach(u=>{if(u.veri
 function subRows(){
   const q=subQ.trim().toLowerCase();
   const list=subList().filter(u=>!q||u.eq.toLowerCase().includes(q)||String(u.micap||'').toLowerCase().includes(q));
-  return `<tr><th>機台EQ</th><th>Micap</th><th>BG/SG</th><th>點數</th><th>繪圖者</th><th>區域</th><th>位置</th><th>狀態</th><th>繳交日</th><th>繳交總套</th><th>備註</th></tr>`+
-   (list.length?list.map(u=>`<tr class="${u.verify==='gt'?'cq':'cs'}"><td>${esc(u.eq)}<button class="cpy" onclick="copyEq('${esc(u.eq)}')" title="複製機台碼">複製</button></td><td>${esc(u.micap)}</td><td>${u.rows.map(r=>r.bs).join('/')}</td><td>${fmt(u.totalPts)}</td><td>${esc(u.person)}</td><td>${SECN[u.sec]||''}</td><td>${esc(u.loc)}</td><td>${u.verify==='gt'?'總套驗證中（'+gtLeft(u)+'）':'自主驗證'}</td><td>${esc(u.deliveredDate)}</td><td>${esc(u.deliveredTo||'')}</td><td>${esc([...new Set(u.rows.map(r=>r.note).filter(Boolean)),...(u.logs||[]).map(l=>l.text)].join('；'))}</td></tr>`).join(''):'<tr><td colspan="11" class="hint">沒有符合的機台</td></tr>');
+  return `<tr><th>繳交日</th><th>機台EQ</th><th>Micap</th><th>BG/SG</th><th>點數</th><th>繪圖者</th><th>區域</th><th>位置</th><th>狀態</th><th>繳交總套</th><th>備註</th></tr>`+
+   (list.length?list.map(u=>`<tr class="${u.verify==='gt'?'cq':'cs'}"><td>${esc(u.deliveredDate)}</td><td>${esc(u.eq)}<button class="cpy" onclick="copyEq('${esc(u.eq)}')" title="複製機台碼">複製</button></td><td>${esc(u.micap)}</td><td>${u.rows.map(r=>r.bs).join('/')}</td><td>${fmt(u.totalPts)}</td><td>${esc(u.person)}</td><td>${SECN[u.sec]||''}</td><td>${esc(u.loc)}</td><td>${u.verify==='gt'?'總套驗證中（'+gtLeft(u)+'）':'自主驗證'}</td><td>${esc(u.deliveredTo||'')}</td><td>${esc([...new Set(u.rows.map(r=>r.note).filter(Boolean)),...(u.logs||[]).map(l=>l.text)].join('；'))}</td></tr>`).join(''):'<tr><td colspan="11" class="hint">沒有符合的機台</td></tr>');
 }
 function renderSub(){
   const keep=document.activeElement&&document.activeElement.id==='sq';
