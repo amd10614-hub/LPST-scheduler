@@ -397,8 +397,18 @@ func mdStr(s string) string {
 }
 
 func autoSort(p *Project, b *Block) {
-	sort.SliceStable(b.Order, func(i, j int) bool {
-		a, bb := p.Units[b.Order[i]], p.Units[b.Order[j]]
+	// 已鎖定的機台留在原本的位置，其餘機台在剩下的位置裡依規則排序
+	var free []string
+	for _, k := range b.Order {
+		if u := p.Units[k]; u == nil || !u.Locked {
+			free = append(free, k)
+		}
+	}
+	sort.SliceStable(free, func(i, j int) bool {
+		a, bb := p.Units[free[i]], p.Units[free[j]]
+		if a == nil || bb == nil {
+			return false
+		}
 		c1, h1, d1 := sortKey(p, a)
 		c2, h2, d2 := sortKey(p, bb)
 		if c1 != c2 {
@@ -409,6 +419,29 @@ func autoSort(p *Project, b *Block) {
 		}
 		return d1 < d2
 	})
+	n := 0
+	for i, k := range b.Order {
+		if u := p.Units[k]; u == nil || !u.Locked {
+			b.Order[i] = free[n]
+			n++
+		}
+	}
+}
+
+func setLock(p *Project, sc map[string]Sched, u *Unit, on bool) {
+	if on && !u.Locked {
+		u.Locked = true
+		if u.FixStart == "" || u.FixEnd == "" {
+			if s, ok := sc[u.Key]; ok && s.Start != "" {
+				u.FixStart, u.FixEnd, u.LockedFix = s.Start, s.End, true
+			}
+		}
+	} else if !on && u.Locked {
+		u.Locked = false
+		if u.LockedFix {
+			u.FixStart, u.FixEnd, u.LockedFix = "", "", false
+		}
+	}
 }
 
 // 狀態互斥：先全部清掉，再套選到的那一個（none＝無狀態）
@@ -440,7 +473,7 @@ func applyMark(u *Unit, mark string) {
 
 func apply(o op) error {
 	switch o.Op {
-	case "move", "moveTo", "reorder", "edit", "setMark", "setIso", "deliver", "check", "request":
+	case "move", "moveTo", "reorder", "edit", "setMark", "setIso", "deliver", "check", "request", "lock":
 		if u := proj.Units[o.Key]; u != nil && u.Prog == "wip" {
 			return fmt.Errorf("%s 還沒完工（配管 %d%%／測試 %d%%），已鎖定，無法更動", u.Eq, int(u.PipeP*100+.5), int(u.TestP*100+.5))
 		}
@@ -626,6 +659,23 @@ func apply(o op) error {
 			return fmt.Errorf("找不到機台")
 		}
 		applyMark(u, o.Joined)
+	case "lock": // on／off／toggle
+		u := proj.Units[o.Key]
+		if u == nil || proj.blockOf(o.Key) == nil || proj.blockOf(o.Key).Name == "" {
+			return fmt.Errorf("只有已分配給人員的機台可以鎖定")
+		}
+		setLock(proj, proj.schedule(), u, o.Joined == "on" || (o.Joined != "off" && !u.Locked))
+	case "lockBlock": // 整個人的排程一起鎖定／解除
+		b := proj.findBlock(o.Sec, o.Name)
+		if b == nil || b.Name == "" {
+			return fmt.Errorf("找不到這個人")
+		}
+		sc := proj.schedule()
+		for _, k := range b.Order {
+			if u := proj.Units[k]; u != nil {
+				setLock(proj, sc, u, o.Joined == "on")
+			}
+		}
 	case "setIso":
 		u := proj.Units[o.Key]
 		if u == nil {

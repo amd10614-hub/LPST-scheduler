@@ -157,11 +157,15 @@ table.t tr.cq td{background:#FCD5B4}table.t tr.cs td{background:#DDEBF7}table.t 
 .dz{display:inline-flex;align-items:center;gap:6px;border:2px dashed #2F5D9E;color:#2F5D9E;background:#EEF3FA;border-radius:8px;padding:4px 14px;cursor:pointer;font-weight:700}
 .dz.over{background:#2F5D9E;color:#fff}
 .xbtn{margin-left:auto;border:none;background:none;font-size:18px;line-height:1;padding:2px 6px;color:#999}.xbtn:hover{background:#fdeceb;color:#c0220f}
-#ladd{position:absolute;left:0;top:0;bottom:0;width:16px;z-index:8}
-#ladd .addc{position:absolute;left:0;top:90px;width:170px;height:190px;transform:translateX(-160px);transition:transform .2s;background:#fff;border:2px dashed #2F5D9E;border-left:none;border-radius:0 14px 14px 0;box-shadow:4px 0 18px #0003;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;color:#2F5D9E}
-#ladd .addc{opacity:0;pointer-events:none;transition:transform .2s,opacity .15s}
-#ladd:hover .addc,#ladd .addc:hover{transform:none;opacity:1;pointer-events:auto}
-#ladd .addc b{font-size:72px;line-height:1;font-weight:300}#ladd .addc span{font-size:14px;font-weight:700}
+#ladd{position:absolute;left:0;top:0;bottom:0;width:18px;z-index:8;overflow:hidden}
+#ladd:hover{width:376px;overflow:visible}
+#ladd .addc{position:absolute;left:20px;top:16px;width:330px;height:230px;background:#fff8ee;border:1px dashed #B4410A;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;color:#B4410A;opacity:0;pointer-events:none;transition:opacity .15s}
+#ladd:hover .addc{opacity:1;pointer-events:auto}
+#ladd .addc b{font-size:84px;line-height:1;font-weight:300}#ladd .addc span{font-size:15px;font-weight:700}
+#ladd .edge{position:absolute;left:0;top:0;bottom:0;width:6px;background:linear-gradient(90deg,#B4410A55,transparent)}
+#ladd:hover .edge{display:none}
+#bw{transition:padding-left .2s;padding-left:var(--base,0px)}
+#ladd:hover ~ #bw{padding-left:calc(var(--base,0px) + 372px)!important}
 .cpy{padding:0 6px;font-size:12px;margin-left:6px}
 #dq{padding:5px 8px;border:1px solid #bbb;border-radius:6px;width:260px}
 </style>
@@ -327,6 +331,7 @@ function render(){
   const pool=bl.find(b=>b.name==='');
   el('tools').innerHTML=(editMode?`<button class="pri" onclick="toggleEdit()">完成</button>
     <button onclick="api({op:'undo'})" ${S.undo?'':'disabled'} title="恢復上一個動作">↶ 恢復上一動</button>
+    <button class="tool ${markTool==='lock'?'on':''}" style="background:#fff" onclick="markTool='lock';render()" title="點字卡＝鎖定／解除；鎖定的機台自動排序不會動它">🔒 鎖定排程</button>
     ${MARKS.map(([k,n,c])=>`<button class="tool ${markTool===k?'on':''}" style="background:${c}" onclick="markTool='${k}';render()">${n}</button>`).join('')}
     <span class="sp"></span>
     ${zoomCtl()}
@@ -338,7 +343,7 @@ function render(){
     ${zoomCtl()}
     <span class="hint">共 ${bl.reduce((a,b)=>a+b.units.length,0)} 台（未交付）｜今天 ${today()}</span>`);
   const people=bl.filter(b=>b.name!=='');
-  el('main').innerHTML=(editMode?reqPanel():'')+`<div id="ladd" style="left:${editMode?310:0}px"><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw" style="padding-left:${editMode?310:0}px;padding-right:${pinned?374:0}px"><div class="board">`+people.map(colHtml).join('')+'</div></div>'+
+  el('main').innerHTML=(editMode?reqPanel():'')+`<div id="ladd" style="left:${editMode?310:0}px"><div class="edge"></div><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw" style="--base:${editMode?310:0}px;padding-right:${pinned?374:0}px"><div class="board">`+people.map(colHtml).join('')+'</div></div>'+
    `<div id="drawer" class="${(drawerOpen||pinned)?'open':''}" onmouseenter="drawerOpen=true;this.classList.add('open')" onmouseleave="drawerOpen=false;if(!pinned)this.classList.remove('open')" ondragenter="this.classList.add('open')">
      <div class="tab">未分配 ${pool?pool.units.length:0}</div>
      <div class="inner"><div class="pinbar"><button class="pinb ${pinned?'on':''}" onclick="togglePin()" title="${pinned?'取消釘住':'釘住'}">📌</button></div>${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div></div>`;
@@ -358,7 +363,7 @@ let drawerOpen=false, editMode=false, markTool='yellow';
 const MARKS=[['self','自主驗證','#DDEBF7'],['gt','總套驗證中','#FCD5B4'],['retreat','退圖','#E4D7F5'],['yellow','主辦催圖','#FFF2CC'],['old','舊機台','#C6EFCE'],['fsr','FSR','#F8BBD0'],['grey','職等考機台','#D9D9D9']];
 document.addEventListener('click',e=>{
   if(!editMode) return; const c=e.target.closest('.card'); if(!c||c.classList.contains('wip')||e.target.closest('button,.badge,.isob,a')) return;
-  api({op:'setMark',key:c.dataset.key,joined:markTool});
+  if(markTool==='lock') api({op:'lock',key:c.dataset.key,joined:'toggle'}); else api({op:'setMark',key:c.dataset.key,joined:markTool});
 });
 document.addEventListener('contextmenu',e=>{
   if(!editMode) return; const c=e.target.closest('.card'); if(!c) return;
@@ -375,7 +380,7 @@ function colHtml(b){
     <div class="hd"><h3>${isPool?'未分配':esc(b.name)}</h3>
     ${isPool?'':`${b.joined?`<span class="hint">起始</span><input type="date" value="${esc(b.start||'')}" onchange="api({op:'setStart',sec:'${b.sec}',name:'${esc(b.name)}',start:this.value})" title="空白＝用設定裡的排程起始日">`:''}
     <button onclick="api({op:'autosort',sec:'${b.sec}',name:'${esc(b.name)}'})">自動排序</button>
-    <button class="xbtn" onclick="delPerson('${b.sec}','${esc(b.name)}')" title="刪除 ${esc(b.name)}">✕</button>`}
+    <button class="xbtn lk" onclick="api({op:'lockBlock',sec:'${b.sec}',name:'${esc(b.name)}',joined:'${b.units.length&&b.units.every(x=>x.locked)?'off':'on'}'})" title="${b.units.length&&b.units.every(x=>x.locked)?'解除整個排程的鎖定':'鎖定整個排程（自動排序不會動）'}" style="margin-left:auto;font-size:15px">${b.units.length&&b.units.every(x=>x.locked)?'🔒':'🔓'}</button><button class="xbtn" style="margin-left:0" onclick="delPerson('${b.sec}','${esc(b.name)}')" title="刪除 ${esc(b.name)}">✕</button>`}
     </div>
     ${isPool?'':`<div class="sub">${b.joined?`<span class="chip w">新人</span> 到職 ${esc(b.joined)}`:'<span class="hint">非新人</span>'}
       <a href="#" onclick="setJoined('${b.sec}','${esc(b.name)}','${esc(b.joined||'')}');return false">${b.joined?'修改':'設為新人'}</a>
@@ -411,7 +416,7 @@ function cardHtml(u,i,b,opts){
     ${ver?`<div class="due sm"><small>繳交日</small><b>${u.deliveredDate?md(u.deliveredDate):'—'}</b></div><button class="nav vnav" onclick="pgTo('${esc(u.key)}',1)" title="看更多">${RIGHT}</button>`:`<div class="due"><b class="${dc}">${u.end?md(u.end):'—'}</b><small>${wd(u.end)}</small></div>`}
     <div class="pages"><div class="track">
      <div class="pg">
-      <div class="r1"><span class="eq">${esc(u.eq)}</span></div>
+      <div class="r1"><span class="eq">${esc(u.eq)}</span>${u.locked?' <span title="已鎖定排程，自動排序不會動它" style="font-size:14px">🔒</span>':''}</div>
       ${ver?`<div class="chips">${vchip}</div>`:`<div class="pts">${rows}<span class="tot">共 ${fmt(u.totalPts)} 點</span></div>
       ${chips?`<div class="chips">${chips}</div>`:''}`}
       ${ver?'':`<div class="ft">${isoB}<span class="dl">${delay}</span><span class="sp"></span><button class="nav" onclick="pgTo('${esc(u.key)}',1)" title="看更多">${RIGHT}</button></div>`}
@@ -583,6 +588,7 @@ function renderRules(){
   <li><b>點數：</b>區塊點數＝一般＋FSR（FSR 另列）；舊機台的點數不計。</li>
   <li><b>顏色（依竣工圖說明）：</b>淡藍＝自主驗證、淡橘＝總套驗證中、淡紫＝退圖、淡黃＝主辦催圖、淡綠＝舊機台、粉紅＝FSR、灰＝職等考機台；預計繳交日：亮黃底＝已逾期、紅字＝今天到期、藍字＝本週要交。</li>
   <li><b>新人派工：</b>設有「新人到職日」的人，依到職月數限制單台點數：${c.newbie.map(t=>`未滿 ${t.months} 個月 ${t.max} 點以下`).join('；')}；滿期後不限。拖曳換人或新增機台超過上限時會先提醒（可選擇仍要派）；「自動分配」會直接跳過超過上限的新人。</li>
+  <li><b>鎖定排程：</b>編輯模式按「🔒 鎖定排程」再點字卡（或人員標題的 🔓／🔒 一次鎖整個人）。鎖定的機台會固定目前的期間與位置，按「自動排序」不會動它，其餘機台在剩下的位置裡排序。再點一次解除。</li>
   <li><b>自動分配：</b>「未分配」的機台，逐台分給「加到最後後最早做完」的人。</li></ol>
   <h3>點數區間表（天數）</h3>
   <table class="t"><tr><th>點數 ≥</th><th>BG 天數</th><th>SG 天數</th></tr>${c.table.map(b=>`<tr><td>${b.min}</td><td>${b.bg}</td><td>${b.sg}</td></tr>`).join('')}</table>
@@ -599,7 +605,7 @@ function addPerson(){
    <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="ap_ok">${editMode?'新增':'送出請求'}</button></div>`;
   d.showModal(); el('ap_n').focus();
   el('ap_ok').onclick=async()=>{const n=el('ap_n').value.trim(); if(!n){toast('請輸入姓名');return}
-    if(editMode){d.close(); api({op:'addPerson',sec:tab,name:n,joined:el('ap_j').value}); return}
+    if(editMode){d.close(); await api({op:'addPerson',sec:tab,name:n,joined:el('ap_j').value}); setTimeout(()=>{const w=el('bw'); if(w) w.scrollLeft=w.scrollWidth},150); return}
     const by=el('ap_by').value.trim(); if(!by){toast('請填寫你的名字');return} localStorage.setItem('who',by); d.close();
     await api({op:'request',type:'addPerson',sec:tab,name:n,joined:el('ap_j').value,by,reason:el('ap_r').value.trim()}); toast('已送出請求，等待編輯者核准')};
 }
