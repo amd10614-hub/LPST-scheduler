@@ -20,7 +20,7 @@ header button{background:#2b3752;color:#fff;border-color:#44527a}
 header button:hover{background:#3a4a70}
 nav{display:flex;gap:4px;padding:0}
 .modesw{display:inline-flex;background:#2b3752;border-radius:999px;padding:3px;margin:0 10px 0 4px}.modesw button{border:none;border-radius:999px;padding:5px 11px;background:transparent;color:#cfd6e6;font-size:13px}.modesw button.on{background:#F6A04D;color:#1b2234;font-weight:700}
-nav button{border-radius:8px;border:none;padding:7px 12px;background:#2b3752;color:#cfd6e6}
+nav{align-items:center;gap:10px}.ng{display:inline-flex;align-items:center;gap:4px;padding:3px 6px 3px 8px;border-radius:10px;background:#ffffff10;border-left:4px solid var(--g)}.ngl{font-size:11px;font-weight:700;color:var(--g);margin-right:2px;white-space:nowrap}nav button{border-radius:8px;border:none;padding:7px 12px;background:#2b3752;color:#cfd6e6}
 nav button.on{background:#F6F4EF;color:var(--ink);font-weight:700}
 .tools{padding:10px 20px;display:flex;gap:8px;flex-wrap:wrap;background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .tools .sp{flex:1}
@@ -375,8 +375,10 @@ function render(){
   document.body.classList.toggle('em',editMode); document.body.classList.toggle('simple',simple);
   el('modesw').innerHTML=['后里','銅鑼P2'].map(m=>`<button class="${S.mode===m?'on':''}" onclick="setMode('${m}')">${m}</button>`).join('');
   if(tab==='done') tab='sub';
-  el('nav').innerHTML=[['A12','A1A2'],['A3','A3／A3M2'],['sub','已繳交'],['pid','P&ID排程'+(S.pid&&S.pid.urgent?'（急'+S.pid.urgent+'）':'')],['pids','P&ID狀態'],['rules','規則說明']]
-    .map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('');
+  { const T=[['A12','A1A2'],['A3','A3／A3M2'],['sub','已繳交'],['pid','P&ID排程'+(S.pid&&S.pid.urgent?'（急'+S.pid.urgent+'）':'')],['pids','P&ID狀態'],['rules','規則說明']];
+    const b=([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`;
+    const g=(l,c,a)=>`<span class="ng" style="--g:${c}"><span class="ngl">${l}</span>${a.map(b).join('')}</span>`;
+    el('nav').innerHTML=g('竣工圖','#F2B35C',T.slice(0,3))+g('P&ID','#5CC8B5',T.slice(3,5))+g('其他','#9AA6BF',T.slice(5)); }
   el('hdrtools').innerHTML=editMode?`<span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="${(tab==='pid'||tab==='pids')?'把 CAD 美光管控表（單線、V0、V1，.xlsx）':'把工程管控表（.xlsx）'}拖到這裡，或點一下選檔">📥 拖入${(tab==='pid'||tab==='pids')?'CAD管控表':'工程管控表'}</span>${(tab==='pid'||tab==='pids')?`<span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="把派工進度表或工程管控表（.xlsx）拖到這裡（提供 Move In、Pre HK 日期、點數）">📥 拖入派工表／管控表</span>`:''}
     <button onclick="addByText()" title="貼上通知文字，自動辨認並新增機台">＋ 新增機台</button>
     <button onclick="openSettings()">設定</button>`:'';
