@@ -536,6 +536,19 @@ func pidOp(o op) error {
 			proj.PidKind = map[string]string{}
 		}
 		proj.PidKind[n] = o.Type
+	case "pidSetKind": // 改人員負責 BG／SG（空白＝都可以）；已分配但不符的工作回到未分配
+		if o.Type != "" && o.Type != "BG" && o.Type != "SG" {
+			return fmt.Errorf("類別只能是 BG 或 SG")
+		}
+		if proj.PidKind == nil {
+			proj.PidKind = map[string]string{}
+		}
+		proj.PidKind[o.Name] = o.Type
+		for _, t := range proj.Pid {
+			if t.Person == o.Name && o.Type != "" && t.BS != o.Type {
+				t.Person = ""
+			}
+		}
 	case "pidDelPerson":
 		var np []string
 		for _, x := range proj.PidPeople {

@@ -739,7 +739,7 @@ function pidCardHtml(t){
 function pidColHtml(name,tasks,pool,kind){
   const t=tasks.filter(pidMatch), open=t.filter(x=>!x.done), urg=open.filter(x=>x.urgent).length;
   const last=[...t].reverse().find(x=>!x.done&&x.end);
-  return `<div class="col ${pool?'pool':''}" data-id="pid|${esc(pool?'':name)}"><div class="hd"><h3>${pool?'未分配':esc(name)}</h3>${kind?`<span class="chip ${kind==='BG'?'s':'f'}" style="margin-left:8px">${kind}</span>`:''}${!pool&&editMode?`<button class="xbtn" style="margin-left:auto" onclick="pidDelP('${esc(name)}')" title="刪除 ${esc(name)}">✕</button>`:''}</div>
+  return `<div class="col ${pool?'pool':''}" data-id="pid|${esc(pool?'':name)}"><div class="hd"><h3>${pool?'未分配':esc(name)}</h3>${pool?'':editMode?`<select style="margin-left:8px" onchange="api({op:'pidSetKind',name:'${esc(name)}',type:this.value})" title="這個人負責 BG 還是 SG"><option value="" ${kind?'':'selected'}>BG／SG 都可</option><option value="BG" ${kind==='BG'?'selected':''}>BG</option><option value="SG" ${kind==='SG'?'selected':''}>SG</option></select>`:kind?`<span class="chip ${kind==='BG'?'s':'f'}" style="margin-left:8px">${kind}</span>`:''}${!pool&&editMode?`<button class="xbtn" style="margin-left:auto" onclick="pidDelP('${esc(name)}')" title="刪除 ${esc(name)}">✕</button>`:''}</div>
    <div class="sub">${open.length} 筆未完成${urg?`｜<b style="color:#C0392B">緊急 ${urg}</b>`:''}${pool?'':`｜預完日：<b>${last?md(last.end):'—'}</b>`}</div>
    ${t.map(pidCardHtml).join('')||'<div class="hint" style="padding:10px">（沒有工作）</div>'}</div>`;
 }
