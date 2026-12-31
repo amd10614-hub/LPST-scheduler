@@ -40,6 +40,8 @@ type PidDisp struct {
 	MoveIn string `json:"moveIn"`
 	Vendor string `json:"vendor"`
 	Phk    string `json:"phk"`
+	Kind   string `json:"kind"` // 需求單／新裝機
+	Sec    string `json:"sec"`
 	Loc    string `json:"loc"`
 	St     string `json:"st"` // skip 不用畫（灰底）｜wip 施工中（黃底，已畫完 V0，可能改 V1）｜todo 待繪製 V0（無底色）｜v2 已完工機台 待轉 V2
 }
@@ -108,6 +110,7 @@ func (p *Project) importDispatch(path string) (*dispResult, error) {
 	if cN < 0 || cG < 0 {
 		return nil, fmt.Errorf("派工一覽表欄位對不到（機台名稱／氣體別）")
 	}
+	cK := col(head, "工程類別")
 	cLoc, cFl, cP := col(head, "位置"), col(head, "樓層"), col(head, "PHK日期")
 	get := func(r []string, i int) string {
 		if i >= 0 && i < len(r) {
@@ -141,20 +144,29 @@ func (p *Project) importDispatch(path string) (*dispResult, error) {
 			}
 		}
 		ph := serialDate(get(r, cP))
-		disp[eq] = &PidDisp{Eq: eq, Gas: strings.ToUpper(get(r, cG)), MoveIn: mi, Phk: ph, Vendor: get(r, cV), Loc: get(r, cLoc) + "-" + cleanNum(get(r, cFl)), St: st}
+		pos := strings.ToUpper(get(r, cLoc))
+		sec := "A3"
+		if strings.HasPrefix(pos, "A1") || strings.HasPrefix(pos, "A2") {
+			sec = "A12"
+		}
+		disp[eq] = &PidDisp{Kind: get(r, cK), Sec: sec, Eq: eq, Gas: strings.ToUpper(get(r, cG)), MoveIn: mi, Phk: ph, Vendor: get(r, cV), Loc: get(r, cLoc) + "-" + cleanNum(get(r, cFl)), St: st}
 	}
 	if rows2, err := f.GetRows("已完工機台"); err == nil { // 切到已完工機台：待轉 V2
 		h2 := rows2
 		if len(h2) > 2 {
 			h2 = h2[:2]
 		}
-		n2, g2 := col(h2, "機台名稱"), col(h2, "氣體別")
+		n2, g2, k2, l2 := col(h2, "機台名稱"), col(h2, "氣體別"), col(h2, "工程類別"), col(h2, "位置")
 		for i, r := range rows2 {
 			eq := strings.ToUpper(get(r, n2))
 			if i == 0 || eq == "" || eq == "機台名稱" || disp[eq] != nil {
 				continue
 			}
-			disp[eq] = &PidDisp{Eq: eq, Gas: strings.ToUpper(get(r, g2)), St: "v2"}
+			sec2 := "A3"
+			if ps := strings.ToUpper(get(r, l2)); strings.HasPrefix(ps, "A1") || strings.HasPrefix(ps, "A2") {
+				sec2 = "A12"
+			}
+			disp[eq] = &PidDisp{Kind: get(r, k2), Sec: sec2, Eq: eq, Gas: strings.ToUpper(get(r, g2)), St: "v2"}
 			res.V2++
 		}
 	}
@@ -231,7 +243,9 @@ func (p *Project) pidSync(now time.Time) {
 				if bs == "SG" {
 					pts = r.SG
 				}
-				if ok && pts <= 0 {
+				if v, has := p.PidPts[eq+"|"+bs]; has {
+					pts = v
+				} else if ok && pts <= 0 {
 					continue
 				}
 				up(eq, bs, pts, mi, r, ok)
@@ -243,6 +257,9 @@ func (p *Project) pidSync(now time.Time) {
 				pts := r.BG
 				if bs == "SG" {
 					pts = r.SG
+				}
+				if v, has := p.PidPts[eq+"|"+bs]; has {
+					pts = v
 				}
 				key := eq + "|" + bs
 				if p.Pid[key] == nil && (pts <= 0 || r.MoveIn == "" || r.MoveIn < cut || r.Single == "V" || r.Single == "NA") {
@@ -265,6 +282,7 @@ type PidTaskView struct {
 	Done     bool   `json:"done"`
 	Vendor   string `json:"vendor"`
 	Phk      string `json:"phk"`
+	Kind     string `json:"kind"`
 	Deadline string `json:"deadline"`
 	Lead     int    `json:"lead"`
 	Start    string `json:"start"`
@@ -293,6 +311,7 @@ type PidStatus struct {
 	Vendor string  `json:"vendor"`
 	Phk    string  `json:"phk"`
 	Person string  `json:"person"`
+	Kind   string  `json:"kind"`
 	Done   bool    `json:"done"` // P&ID 都完成了（單線圖 V／NA，或這台所有工作手動完成）
 }
 
@@ -330,11 +349,11 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 		return all[i].Key < all[j].Key
 	})
 	mk := func(t *PidTask) PidTaskView {
-		vd, ph := "", ""
+		vd, ph, kd := "", "", ""
 		if d := p.PidDisp[t.Eq]; d != nil {
-			vd, ph = d.Vendor, d.Phk
+			vd, ph, kd = d.Vendor, d.Phk, d.Kind
 		}
-		return PidTaskView{PidTask: t, Vendor: vd, Phk: ph, Done: t.done(), Deadline: p.pidDeadline(t), Lead: p.Config.pidLead(t.Pts)}
+		return PidTaskView{PidTask: t, Vendor: vd, Phk: ph, Kind: kd, Done: t.done(), Deadline: p.pidDeadline(t), Lead: p.Config.pidLead(t.Pts)}
 	}
 	people := []PidPerson{}
 	idx := map[string]int{}
@@ -401,11 +420,23 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 		if _, ok := p.Ctl[eq]; ok {
 			continue
 		}
-		st = append(st, PidStatus{Eq: eq, Loc: d.Loc, MoveIn: d.MoveIn})
+		st = append(st, PidStatus{Eq: eq, Loc: d.Loc, Sec: d.Sec, MoveIn: d.MoveIn})
 	}
 	for i := range st {
+		if v, ok := p.PidPts[st[i].Eq+"|BG"]; ok {
+			st[i].BG = v
+		}
+		if v, ok := p.PidPts[st[i].Eq+"|SG"]; ok {
+			st[i].SG = v
+		}
 		if d := p.PidDisp[st[i].Eq]; d != nil {
-			st[i].St, st[i].Vendor, st[i].Phk = d.St, d.Vendor, d.Phk
+			st[i].St, st[i].Vendor, st[i].Phk, st[i].Kind = d.St, d.Vendor, d.Phk, d.Kind
+			if st[i].Sec == "" {
+				st[i].Sec = d.Sec
+			}
+			if st[i].Loc == "" || st[i].Loc == "-" {
+				st[i].Loc = d.Loc
+			}
 			if st[i].MoveIn == "" {
 				st[i].MoveIn = d.MoveIn
 			}
@@ -445,6 +476,24 @@ func pidOp(o op) error {
 			}
 		}
 		t.Person = o.Name
+	case "pidPts": // 手動改點數：Key＝機台碼、Name＝BG／SG、Text＝點數（空白＝改回管控表的值）
+		if o.Name != "BG" && o.Name != "SG" {
+			return fmt.Errorf("請指定 BG 或 SG")
+		}
+		k := o.Key + "|" + o.Name
+		if proj.PidPts == nil {
+			proj.PidPts = map[string]float64{}
+		}
+		if strings.TrimSpace(o.Text) == "" {
+			delete(proj.PidPts, k)
+		} else {
+			v, err := strconv.ParseFloat(strings.TrimSpace(o.Text), 64)
+			if err != nil || v < 0 {
+				return fmt.Errorf("點數請輸入數字")
+			}
+			proj.PidPts[k] = v
+		}
+		proj.pidSync(time.Now())
 	case "pidDone":
 		t := proj.Pid[o.Key]
 		if t == nil {

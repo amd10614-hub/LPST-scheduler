@@ -188,8 +188,8 @@ body.simple #main .col .pg:nth-child(2){display:none}
 .cpy{padding:0 6px;font-size:12px;margin-left:6px}
 #dq{padding:5px 8px;border:1px solid #bbb;border-radius:6px;width:260px}
 .pboard{display:flex;gap:10px;padding:12px;overflow:auto;align-items:flex-start;height:calc(100vh - 190px)}.pcol{flex:0 0 250px;background:#ece8df;border-radius:10px;display:flex;flex-direction:column;max-height:100%}.pcol.pool{background:#e4e9f2}.pcol .ph{padding:8px 10px;display:flex;gap:8px;align-items:center;border-bottom:1px solid #d6d1c6}.pcol .ph span{font-size:12px;color:#667;flex:1}.pcol .px{border:none;background:none;font-size:16px;color:#999;cursor:pointer}.pcol .pb{overflow:auto;padding:8px;display:flex;flex-direction:column;gap:6px}
-.pcard{background:#fff;border-radius:8px;padding:6px 8px;border-left:4px solid #5b7db1;font-size:12px}.pcard.purg{border-left-color:#C0392B;background:#fff1ef}.pcard.pdone{opacity:.55;border-left-color:#9a9;}.pcard .pt{display:flex;gap:6px;align-items:center}.pcard .pt b{font-size:13px}.pbs{font-size:11px;padding:0 5px;border-radius:4px;background:#DDEBF7}.pbs.SG{background:#FCE4D6}.ppt{margin-left:auto;color:#555}.pu{background:#C0392B;color:#fff;border-radius:4px;padding:0 5px;font-size:11px}.pcard .ps{color:#555;margin-top:2px}.pcard .pa{display:flex;gap:4px;margin-top:4px}.pcard .pa select{flex:1;min-width:0}
-tr.purg td{background:#fff1ef}tr.pdone td{color:#888}
+.pcard{background:#fff;border-radius:8px;padding:6px 8px;border-left:4px solid #5b7db1;font-size:12px}.pcard.purg{border-left-color:#C0392B}.kd{white-space:nowrap;font-size:11px;padding:0 5px;border-radius:4px;background:#E2EFDA}.kd.q{background:#FDE9D0;color:#8A4B00}.pcard.pdone{opacity:.55;border-left-color:#9a9;}.pcard .pt{display:flex;gap:6px;align-items:center}.pcard .pt b{font-size:13px}.pbs{font-size:11px;padding:0 5px;border-radius:4px;background:#DDEBF7}.pbs.SG{background:#FCE4D6}.ppt{margin-left:auto;color:#555}.pu{background:#C0392B;color:#fff;border-radius:4px;padding:0 5px;font-size:11px}.pcard .ps{color:#555;margin-top:2px}.pcard .pa{display:flex;gap:4px;margin-top:4px}.pcard .pa select{flex:1;min-width:0}
+tr.pdone td{color:#888}
 </style>
 </head>
 <body>
@@ -374,16 +374,17 @@ function render(){
   if(tab==='done') tab='sub';
   el('nav').innerHTML=[['A12','A1A2'],['A3','A3／A3M2'],['sub','已繳交'],['pid','P&ID排程'+(S.pid&&S.pid.urgent?'（急'+S.pid.urgent+'）':'')],['pids','P&ID狀態'],['rules','規則說明']]
     .map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('');
-  el('hdrtools').innerHTML=editMode?`<span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="${(tab==='pid'||tab==='pids')?'把派工進度表（.xlsx）':'把工程管控表（.xlsx）'}拖到這裡，或點一下選檔">📥 拖入${(tab==='pid'||tab==='pids')?'派工進度表':'工程管控表'}</span>
+  el('hdrtools').innerHTML=editMode?`<span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="${(tab==='pid'||tab==='pids')?'把派工進度表（.xlsx）':'把工程管控表（.xlsx）'}拖到這裡，或點一下選檔">📥 拖入${(tab==='pid'||tab==='pids')?'派工進度表':'工程管控表'}</span>${(tab==='pid'||tab==='pids')?`<span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="把工程管控表（.xlsx）拖到這裡，或點一下選檔">📥 拖入管控表</span>`:''}
     <button onclick="addByText()" title="貼上通知文字，自動辨認並新增機台">＋ 新增機台</button>
     <button onclick="openSettings()">設定</button>`:'';
+  const eb=el('editbtn'); eb.textContent=editMode?'完成編輯':'編輯'; eb.className=editMode?'pri':'';
+  if(tab==='pid'||tab==='pids') el('legend').style.display='none';
   if(tab==='sub') return renderSub();
   if(tab==='pid') return renderPid();
   if(tab==='pids') return renderPidStatus();
   if(tab==='rules') return renderRules();
   const bl=S.blocks.filter(b=>b.sec===tab);
   const pool=bl.find(b=>b.name==='');
-  const eb=el('editbtn'); eb.textContent=editMode?'完成編輯':'編輯'; eb.className=editMode?'pri':'';
   el('tools').innerHTML=(editMode?`<button onclick="api({op:'undo'})" ${S.undo?'':'disabled'} title="恢復上一個動作">↶ 恢復上一動</button>
     <button class="tool ${markTool==='lock'?'on':''}" style="background:#fff" onclick="markTool='lock';render()" title="點字卡＝鎖定／解除排程；鎖定的機台自動排序不會動它">${lockSvg(LOCKY,15)} 鎖定排程</button>
     <button class="tool ${markTool==='lockstatus'?'on':''}" style="background:#fff" onclick="markTool='lockstatus';render()" title="點字卡＝鎖定／解除狀態；鎖定狀態的機台不能被改狀態">${lockSvg(LOCKP,15)} 鎖定狀態</button>
@@ -714,7 +715,7 @@ let pidV='cols', pidQ='', pidF='todo', pidSec='';
 function pidCard(t,showP){
   const cls=t.done?'pdone':(t.urgent?'purg':'');
   const sch=t.done?'已完成':(t.end?(t.start===t.end?t.end:t.start.slice(5)+'～'+t.end.slice(5)):'未排');
-  return `<div class="pcard ${cls}"><div class="pt"><b>${esc(t.eq)}</b><span class="pbs ${t.bs}">${t.bs}</span><span class="ppt">${fmt(t.pts)} 點</span>${t.urgent&&!t.done?'<span class="pu">緊急</span>':''}</div>
+  return `<div class="pcard ${cls}"><div class="pt"><b>${esc(t.eq)}</b><span class="pbs ${t.bs}">${t.bs}</span>${kdTag(t.kind)}<span class="ppt">${fmt(t.pts)} 點</span>${t.urgent&&!t.done?'<span class="pu">緊急</span>':''}</div>
    <div class="ps">${t.phk?'Pre HK '+esc(t.phk.slice(5))+'｜':''}Move In ${esc((t.moveIn||'').slice(5))}｜期限 <b>${esc((t.deadline||'').slice(5))}</b>（前${t.lead}天）</div>
    <div class="ps">${t.done?'✔ 完成':'預計 '+sch}${t.manual?'（手動）':''}</div>
    ${editMode?`<div class="pa"><select onchange="api({op:'pidAssign',key:'${esc(t.key)}',name:this.value})"><option value="">未分配</option>${S.pid.people.filter(x=>!x.kind||x.kind===t.bs).map(x=>`<option ${x.name===t.person?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
@@ -737,8 +738,8 @@ function renderPid(){
   } else {
     const rows=P.list.filter(pidMatch).filter(t=>pidF==='all'||(pidF==='todo'?!t.done:t.done));
     h=`<div class="page"><div style="margin-bottom:8px">${[['todo','未完成'],['done','已完成'],['all','全部']].map(([k,n])=>`<button class="tool ${pidF===k?'on':''}" style="background:#fff" onclick="pidF='${k}';renderPid()">${n}</button>`).join(' ')}</div>
-    <table class="t"><tr><th>機台EQ</th><th>Micap</th><th>BG/SG</th><th>點數</th><th>Pre HK 日期</th><th>Move In</th><th>期限</th><th>人員</th><th>預計完成</th><th>狀態</th></tr>`+
-    (rows.map(t=>`<tr class="${t.done?'pdone':t.urgent?'purg':''}"><td>${esc(t.eq)}</td><td>${esc(t.micap)}</td><td>${t.bs}</td><td>${fmt(t.pts)}</td><td>${esc(t.phk||'')}</td><td>${esc(t.moveIn)}</td><td>${esc(t.deadline)}（前${t.lead}天）</td><td>${esc(t.person||'未分配')}</td><td>${esc(t.end||'')}</td><td>${t.done?'完成':t.urgent?'<b style="color:#C0392B">緊急</b>':'進行中'}</td></tr>`).join('')||'<tr><td colspan="9" class="hint">沒有資料（請先拖入工程管控表）</td></tr>')+'</table></div>';
+    <table class="t"><tr><th>機台EQ</th><th>類別</th><th>Micap</th><th>BG/SG</th><th>點數</th><th>Pre HK 日期</th><th>Move In</th><th>期限</th><th>人員</th><th>預計完成</th><th>狀態</th></tr>`+
+    (rows.map(t=>`<tr class="${t.done?'pdone':t.urgent?'purg':''}"><td>${esc(t.eq)}</td><td>${kdTag(t.kind)}</td><td>${esc(t.micap)}</td><td>${t.bs}</td><td>${fmt(t.pts)}</td><td>${esc(t.phk||'')}</td><td>${esc(t.moveIn)}</td><td>${esc(t.deadline)}（前${t.lead}天）</td><td>${esc(t.person||'未分配')}</td><td>${esc(t.end||'')}</td><td>${t.done?'完成':t.urgent?'<b style="color:#C0392B">緊急</b>':'進行中'}</td></tr>`).join('')||'<tr><td colspan="10" class="hint">沒有資料（請先拖入派工進度表）</td></tr>')+'</table></div>';
   }
   el('main').innerHTML=h;
 }
@@ -757,13 +758,18 @@ function renderPidStatus(){
   el('main').innerHTML='<div class="page"><table class="t" id="pstab">'+pidStRows()+'</table></div>';
 }
 const PIDST={todo:'<b style="color:#C0392B">待繪製 V0 草圖</b>',wip:'<span style="background:#FFF2CC;padding:1px 6px;border-radius:4px">施工中（V0 已畫，可能改 V1）</span>',v2:'待轉 V2 竣工圖',skip:'<span style="color:#888">不用畫（停工／切給別人）</span>'};
+function kdTag(k){return k?`<span class="kd ${k==='需求單'?'q':''}">${esc(k)}</span>`:''}
+function floorOf(loc){ if(!loc) return ''; let f=loc.indexOf('-')>=0?loc.slice(loc.indexOf('-')+1):loc; if(/^[\d.]+$/.test(f)) f=f.split('.').filter(Boolean).map(x=>x+'F').join('.'); return f==='-'?'':f }
+function pidPtsCell(r,bs){ const v=bs==='BG'?r.bg:r.sg; return editMode?`<input type="number" min="0" step="0.5" value="${v||''}" style="width:56px" placeholder="0" onchange="api({op:'pidPts',key:'${esc(r.eq)}',name:'${bs}',text:this.value})" title="管控表有就自動帶入；沒有就在這裡手改">`:fmt(v)}
 function pidStRows(){
   const P=S.pid, q=pidQ.trim().toLowerCase();
-  const rows=P.status.filter(r=>(!q||(r.eq+' '+r.micap).toLowerCase().includes(q))&&(!pidSec||r.sec===pidSec)&&(pidF==='all'||(pidF==='todo'||pidF==='wip'||pidF==='v2'||pidF==='skip'?r.st===pidF:true)));
-  const v=x=>x==='V'?'<span style="color:#1E7B34;font-weight:700">V</span>':(x==='NA'?'<span class="hint">NA</span>':(x?esc(x):'<span style="color:#C0392B">—</span>'));
-  return '<tr><th>機台EQ</th><th>Micap</th><th>區域</th><th>位置</th><th>BG點</th><th>SG點</th><th>Pre HK 日期</th><th>Move In</th><th>CAD-V0</th><th>CAD-V1</th><th>P&ID</th><th>派工進度表狀態</th></tr>'+
-   (rows.slice(0,800).map(r=>`<tr class="${r.st==='todo'?'purg':''}"><td>${esc(r.eq)}</td><td>${esc(r.micap)}</td><td>${esc(r.sec==='A12'?'A1A2':'A3')}</td><td>${esc(r.loc)}</td><td>${fmt(r.bg)}</td><td>${fmt(r.sg)}</td><td>${esc(r.phk||'')}</td><td>${esc(r.moveIn)}</td><td>${v(r.cad0)}</td><td>${v(r.cad1)}</td><td>${esc(r.person||'')}</td><td>${PIDST[r.st]||'<span class="hint">不在派工表</span>'}</td></tr>`).join('')||'<tr><td colspan="12" class="hint">沒有資料（請先拖入派工進度表）</td></tr>')+(rows.length>800?`<tr><td colspan="11" class="hint">只顯示前 800 筆，請用篩選縮小範圍</td></tr>`:'');
+  const rows=P.status.filter(r=>(!q||(r.eq+' '+r.micap).toLowerCase().includes(q))&&(!pidSec||r.sec===pidSec)&&(pidF==='all'||r.st===pidF));
+  const v=(x,on)=>x==='V'||on?'<span style="color:#1E7B34;font-weight:700">V</span>':(x==='NA'?'<span class="hint">NA</span>':(x?esc(x):'<span style="color:#bbb">—</span>'));
+  const bg={todo:'#FDECEA',wip:'#FFF8DC',v2:'#E8F1FB',skip:'#ECECEC'};
+  return '<tr><th>機台EQ</th><th>類別</th><th>Micap</th><th>區域</th><th>樓層</th><th>BG點</th><th>SG點</th><th>Pre HK 日期</th><th>Move In</th><th>V0 草圖</th><th>V1 施工圖</th><th>V2 竣工圖</th><th>繪製者</th><th>派工進度表狀態</th></tr>'+
+   (rows.slice(0,800).map(r=>`<tr style="background:${bg[r.st]||'#fff'}"><td>${esc(r.eq)}</td><td>${kdTag(r.kind)}</td><td>${esc(r.micap)}</td><td>${esc(r.sec==='A12'?'A1A2':r.sec==='A3'?'A3':'')}</td><td>${esc(floorOf(r.loc))}</td><td>${pidPtsCell(r,'BG')}</td><td>${pidPtsCell(r,'SG')}</td><td>${esc(r.phk||'')}</td><td>${esc(r.moveIn)}</td><td>${v(r.single,r.st==='wip'||r.st==='v2')}</td><td>${v(r.cad0,r.st==='v2')}</td><td>${v(r.cad1)}</td><td>${esc(r.person||'')}</td><td>${PIDST[r.st]||'<span class="hint">不在派工表</span>'}</td></tr>`).join('')||'<tr><td colspan="14" class="hint">沒有資料（請先拖入派工進度表）</td></tr>')+(rows.length>800?`<tr><td colspan="14" class="hint">只顯示前 800 筆，請用篩選縮小範圍</td></tr>`:'');
 }
+
 
 function renderRules(){
   const c=S.config;
