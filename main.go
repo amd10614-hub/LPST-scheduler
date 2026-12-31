@@ -1063,6 +1063,20 @@ func main() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(indexHTML)
 	})
+	mux.HandleFunc("/api/ctl", func(w http.ResponseWriter, r *http.Request) { // 依機台碼／Micap 查管控表
+		mu.Lock()
+		defer mu.Unlock()
+		eq := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("eq")))
+		mic := strings.TrimSpace(r.URL.Query().Get("micap"))
+		out := map[string]any{"count": len(proj.Ctl), "found": false}
+		for k, v := range proj.Ctl {
+			if (eq != "" && strings.ToUpper(k) == eq) || (eq == "" && mic != "" && v.Micap == mic) {
+				out["found"], out["row"] = true, v
+				break
+			}
+		}
+		jsonOut(w, out)
+	})
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()

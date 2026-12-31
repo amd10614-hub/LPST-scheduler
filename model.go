@@ -131,18 +131,19 @@ type Notice struct {
 }
 
 type Project struct {
-	Config    Config           `json:"config"`
-	Units     map[string]*Unit `json:"units"`
-	Blocks    []*Block         `json:"blocks"`
-	Seq       int              `json:"seq"`
-	UpdatedAt string           `json:"updatedAt"`
-	Requests  []Request        `json:"requests"`
-	MinApp    string           `json:"minApp"`
-	Notices   []Notice         `json:"notices"` // 狀態變更通知（一般模式按「已交付」產生，編輯者在左側複製）
-	PwdSalt   string           `json:"pwdSalt"`
-	PwdHash   string           `json:"pwdHash"`
-	UpdatedBy string           `json:"updatedBy"`
-	Removed   []string         `json:"removed"` // 手動刪除的機台EQ，匯入管控表時不再自動加回來
+	Config    Config            `json:"config"`
+	Units     map[string]*Unit  `json:"units"`
+	Blocks    []*Block          `json:"blocks"`
+	Seq       int               `json:"seq"`
+	UpdatedAt string            `json:"updatedAt"`
+	Requests  []Request         `json:"requests"`
+	MinApp    string            `json:"minApp"`
+	Notices   []Notice          `json:"notices"` // 狀態變更通知（一般模式按「已交付」產生，編輯者在左側複製）
+	PwdSalt   string            `json:"pwdSalt"`
+	PwdHash   string            `json:"pwdHash"`
+	UpdatedBy string            `json:"updatedBy"`
+	Ctl       map[string]CtlRow `json:"ctl"`     // 最近一次匯入的管控表內容（新增機台時用來自動帶入資料）
+	Removed   []string          `json:"removed"` // 手動刪除的機台EQ，匯入管控表時不再自動加回來
 }
 
 const dfmt = "2006-01-02"
@@ -412,4 +413,19 @@ type Request struct {
 	At     string `json:"at"`
 	Status string `json:"status"` // 待處理｜已核准｜已退回
 	Done   string `json:"done"`
+}
+
+// CtlRow 管控表裡一台機台的資料（新增機台時自動帶入）
+type CtlRow struct {
+	Eq    string  `json:"eq"`
+	Micap string  `json:"micap"`
+	Loc   string  `json:"loc"`
+	Turn  string  `json:"turn"`
+	BG    float64 `json:"bg"`
+	SG    float64 `json:"sg"`
+	Note  string  `json:"note"`
+	Sec   string  `json:"sec"`
+	Pipe  float64 `json:"pipe"`
+	Test  float64 `json:"test"`
+	Done  bool    `json:"done"`
 }

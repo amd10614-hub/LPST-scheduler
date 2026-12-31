@@ -827,6 +827,7 @@ function editUnit(key,target,pre){
   d.innerHTML=`<h2>${isNew?'新增機台':'編輯 '+esc(u.eq)}</h2><div class="grid">
    ${isNew?`<label>人員</label><select id="f_to">${people.map(x=>`<option value="${esc(x.sec+'|'+x.name)}" ${pre&&pre.to===x.sec+'|'+x.name?'selected':''}>${pre&&pre.to?(SECN[x.sec]+'｜'):''}${x.name===''?'未分配':esc(x.name)}</option>`).join('')}</select>`:''}
    <label>機台EQ</label><input type="text" id="f_eq" value="${esc(u.eq)}" ${isNew?'':'disabled'}>
+   ${isNew?`<span></span><div id="f_hint" class="hint"></div>`:''}
    <label>Micap No.</label><input type="text" id="f_micap" value="${esc(u.micap)}">
    <label>位置</label><input type="text" id="f_loc" value="${esc(u.loc)}" placeholder="例如 A1-3F">
    <label>BG 點數</label><div class="row2"><input type="number" id="f_bg" value="${bg?bg.pts:''}" step="0.5"><input type="text" id="f_bgn" placeholder="BG 備註" value="${esc(bg?bg.note:'')}"></div>
@@ -842,6 +843,7 @@ function editUnit(key,target,pre){
   <div class="hint" style="margin-top:8px">FSR／舊機台是依「設定」裡的機台名單判定。</div>
   <div class="foot">${isNew?'':`<button onclick="removeUnit('${esc(u.key)}')">刪除這台</button>`}<span style="flex:1"></span><button onclick="el('dlg').close()">取消</button><button class="pri" id="f_ok">${isNew?'新增':'儲存'}</button></div>`;
   d.showModal();
+  CTLPRE=pre||null; if(isNew){ const run=()=>fillFromCtl(); el('f_eq').onchange=run; el('f_micap').onchange=run; if(u.eq) run() }
   el('f_ok').onclick=()=>{
     const v=id=>el(id).value.trim();
     const rows=[];
@@ -856,6 +858,19 @@ function editUnit(key,target,pre){
     if(isNew){const [sec,name]=el('f_to').value.split('|');const mk=document.querySelector('input[name=f_mk]:checked').value;unit.yellow=mk==='yellow';unit.retreat=mk==='retreat';unit.grey=mk==='grey';api({op:'add',sec,name,unit})}
     else{ const mk=document.querySelector('input[name=f_mk]:checked').value; api({op:'edit',key:u.key,unit,joined:(mk!==curMark(u))?(mk||'none'):''}) }
   };
+}
+// 管控表自動帶入
+let CTLPRE=null;
+async function ctlLookup(eq,micap){try{const r=await fetch('/api/ctl?eq='+encodeURIComponent(eq||'')+'&micap='+encodeURIComponent(micap||'')); return await r.json()}catch(e){return {found:false,count:0}}}
+async function fillFromCtl(){
+  const eq=(el('f_eq').value||'').trim(), mic=(el('f_micap').value||'').trim(); if(!eq&&!mic) return;
+  const j=await ctlLookup(eq,eq?'':mic), h=el('f_hint'); if(!h) return;
+  if(!j.found){ h.innerHTML=j.count?`<span style="color:#B4410A">管控表裡找不到「${esc(eq||mic)}」，請手動填寫</span>`:'<span style="color:#B4410A">還沒匯入過管控表，無法自動帶入（先拖入工程管控表）</span>'; return }
+  const r=j.row, set=(id,v)=>{const x=el(id); if(x&&(!x.value||x.value==='0')&&v!==''&&v!=null&&v!==0) x.value=v}; const rw=CTLPRE&&CTLPRE.rows, noBG=rw&&!rw.find(x=>x.bs==='BG'), noSG=rw&&!rw.find(x=>x.bs==='SG');
+  if(!eq) el('f_eq').value=r.eq;
+  set('f_micap',r.micap); set('f_loc',r.loc); set('f_turn',r.turn); if(!noBG){set('f_bg',r.bg); set('f_bgn',r.bg?r.note:'')} if(!noSG){set('f_sg',r.sg); set('f_sgn',r.sg?r.note:'')}
+  const prog=r.pipe<0?'管控表無進度資料':`配管 ${Math.round(r.pipe*100)}%／測試 ${Math.round(r.test*100)}%${r.done?'（已完工）':'（未完工）'}`;
+  h.innerHTML=`<span style="color:#17806F">✓ 已從管控表帶入</span>：Micap ${esc(r.micap)}｜${esc(r.loc)}｜BG ${r.bg||0}／SG ${r.sg||0} 點｜Turn Over ${r.turn?esc(r.turn):'無'}｜${prog}`;
 }
 function removeUnit(key){ if(confirm('確定刪除這台機台？（刪除後匯入管控表也不會再自動加回來；若是已交付，請用「已交付」而不是刪除）')){el('dlg').close();api({op:'remove',key})} }
 

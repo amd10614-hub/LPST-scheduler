@@ -236,6 +236,7 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 		return m
 	}
 	res := &ctlResult{}
+	p.Ctl = map[string]CtlRow{}
 	removedEq := map[string]bool{}
 	for _, x := range proj.Removed {
 		removedEq[x] = true
@@ -351,6 +352,18 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 		}
 		if !have { // 管控表沒有進度資料（NA）：記成 -1，畫面顯示「無進度資料」
 			pp, tp = -1, -1
+		}
+		{ // 記下管控表這一列（新增機台時可自動帶入）
+			cb, _ := fnum(get(r, cBG))
+			cs, _ := fnum(get(r, cSG))
+			ct := serialDate(get(r, cTurn))
+			ct = pickTurn(&Unit{Eq: eq}, ct)
+			cplant := get(r, cPlant)
+			csec := "A3"
+			if strings.HasPrefix(cplant, "A1") || strings.HasPrefix(cplant, "A2") {
+				csec = "A12"
+			}
+			p.Ctl[eq] = CtlRow{Eq: eq, Micap: get(r, cMic), Loc: strings.ReplaceAll(cplant, "-", "") + "-" + get(r, cFloor), Turn: ct, BG: cb, SG: cs, Note: note, Sec: csec, Pipe: pp, Test: tp, Done: done}
 		}
 		if u := byEq[eq]; u != nil && cutoff != "" && u.Turn == "" && !u.Delivered { // 未分配、沒有 Turn Over 的舊機台：依其他日期判斷，太舊就移出
 			if b := p.blockOf(u.Key); b != nil && b.Name == "" {
