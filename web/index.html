@@ -212,6 +212,7 @@ body.simple #main .col .pg:nth-child(2){display:none}
 <div id="main"></div>
 <div id="toast"></div>
 
+<span id="isochk" style="position:fixed;left:18px;bottom:14px;z-index:30"></span>
 <dialog id="dlg"></dialog>
 
 <script>
@@ -368,6 +369,7 @@ function render(){
     <button style="align-self:center;padding:4px 10px" onclick="toggleView()" title="切換字卡顯示：完整資訊／簡單資訊（只顯示機台碼、日期）">顯示：${simple?'簡單':'完整'}</button>
     ${zoomCtl()}
     <span class="hint">共 ${bl.reduce((a,b)=>a+b.units.length,0)} 台（未交付）｜今天 ${today()}</span>`);
+  isoChkBtn();
   el('hdrtools').innerHTML=editMode?`<span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="把工程管控表（.xlsx）拖到這裡，或點一下選檔">📥 拖入工程管控表</span>
     <button onclick="addByText()" title="貼上通知文字，自動辨認並新增機台">＋ 新增機台</button>
     <button onclick="openSettings()">設定</button>`:'';
@@ -473,7 +475,7 @@ function cardHtml(u,i,b,opts){
   const note=[...new Set(u.rows.map(r=>r.note).filter(Boolean))].join('；');
   const lg=u.logs||[];
   const isoB=u.iso==='有'?`<span class="isob v" onclick="isoDlg('${esc(u.key)}')" title="有ISO圖（點擊修改）">ISO ✓</span>`
-    :u.iso==='無'?`<span class="isob x" onclick="isoDlg('${esc(u.key)}')" title="點擊修改">ISO ✗${u.isoDue?' '+md(u.isoDue)+' 交':' 未定'}</span>`
+    :u.iso==='無'?`<span class="isob x" onclick="isoDlg('${esc(u.key)}')" title="${u.isoDue&&u.isoDue<=todayStr()?'預計收到日已到，點擊確認有沒有收到':'點擊修改'}">ISO ✗${u.isoDue?' '+md(u.isoDue)+(u.isoDue<=todayStr()?' 到期？':' 交'):' 未定'}</span>`
     :`<span class="isob q" onclick="isoDlg('${esc(u.key)}')">ISO ?</span>`;
   const p2=pgState[u.key]?' p2':'';
   return `<div class="card ${cls}${p2}" draggable="true" data-key="${esc(u.key)}" ondragstart="dStart(event)" ondragend="dEnd(event)">
@@ -516,11 +518,25 @@ function dueCls(end){
 const RIGHT='<svg width="14" height="22" viewBox="0 0 14 22"><polyline points="3,2 11,11 3,20" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="square"/></svg>';
 const LEFT='<svg width="14" height="22" viewBox="0 0 14 22"><polyline points="11,2 3,11 11,20" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="square"/></svg>';
 function pgTo(k,v){pgState[k]=v; const c=document.querySelector(`.card[data-key="${CSS.escape(k)}"]`); if(c) c.classList.toggle('p2',!!v)}
+// ISO 圖：預計收到日（每月 25 號）到了還標「無」→ 提醒確認有沒有收到
+const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function nextIso25(){const t=new Date(); let m=t.getMonth(); if(t.getDate()>=25) m++; const x=new Date(t.getFullYear(),m,25); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-25'}
+function isoPending(){const t=todayStr(),r=[]; for(const b of S.blocks) for(const u of b.units) if(u.iso==='無'&&u.isoDue&&u.isoDue<=t) r.push({u,b}); return r}
+function isoChkBtn(){const h=el('isochk'); if(!h) return; const n=isoPending().length; h.innerHTML=n?`<button onclick="isoCheck()" style="background:#fdeceb;color:#c0220f;border:1px solid #c0220f;font-weight:700;box-shadow:0 2px 8px #0004;padding:8px 14px" title="ISO 圖預計收到日已到，請確認有沒有收到">ISO 圖待確認 ${n}</button>`:''}
+function isoCheck(){
+  const d=el('dlg'), rows=isoPending(), nx=nextIso25();
+  d.innerHTML=`<h2>ISO 圖預計收到日已到（每月 25 號）</h2><div class="hint" style="margin-bottom:8px">請確認下面這些機台的 ISO 圖有沒有收到。收到按「已收到」；還沒收到可改下一個預計日，之後再提醒。${editMode?'':'<br>（要更改請先進入編輯模式）'}</div>`+
+   (rows.length?rows.map(({u,b},i)=>`<div class="logli" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="min-width:130px">${esc(u.eq)}</b><span class="hint" style="min-width:60px">${esc(b.name||'未分配')}</span><span class="hint">預計 ${md(u.isoDue)}</span><span style="flex:1"></span>
+     <button class="pri" ${editMode?'':'disabled'} onclick="isoGot('${esc(u.key)}')">已收到</button><input type="date" id="ni${i}" value="${nx}" style="width:135px"><button ${editMode?'':'disabled'} onclick="isoLater('${esc(u.key)}',el('ni${i}').value)">還沒收到</button></div>`).join(''):'<div class="hint">全部都確認過了 ✓</div>')+`<div class="foot"><button class="pri" onclick="el('dlg').close()">關閉</button></div>`;
+  d.showModal();
+}
+async function isoGot(key){await api({op:'setIso',key,joined:'有',date:''}); isoCheck()}
+async function isoLater(key,date){if(!date){toast('請選下一個預計收到日');return} await api({op:'setIso',key,joined:'無',date}); isoCheck()}
 function isoDlg(key){
   const [u]=findUnit(key); const d=el('dlg');
   d.innerHTML=`<h2>${esc(u.eq)} ISO 圖</h2><div class="grid" style="grid-template-columns:100px 1fr">
    <label>狀態</label><div><label><input type="radio" name="io" value="有" ${u.iso==='有'?'checked':''}> ✓ 有</label>　<label><input type="radio" name="io" value="無" ${u.iso==='無'?'checked':''}> ✗ 無</label>　<label><input type="radio" name="io" value="" ${!u.iso?'checked':''}> 待確認</label></div>
-   <label>ISO 預計交付日</label><input type="date" id="io_d" value="${esc(u.isoDue||'')}"></div>
+   <label>ISO 預計交付日</label><input type="date" id="io_d" value="${esc(u.isoDue||nextIso25())}"></div>
    <div class="hint" style="margin-top:8px">選「無」時填 ISO 預計哪天交。</div>
    <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="io_ok">儲存</button></div>`;
   d.showModal(); el('io_ok').onclick=()=>{d.close();api({op:'setIso',key,joined:document.querySelector('input[name=io]:checked').value,date:el('io_d').value})};
