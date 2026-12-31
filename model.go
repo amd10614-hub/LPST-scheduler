@@ -146,6 +146,7 @@ type Project struct {
 	UpdatedBy string              `json:"updatedBy"`
 	Ctl       map[string]CtlRow   `json:"ctl"`       // 最近一次匯入的管控表內容（新增機台時用來自動帶入資料）
 	Pid       map[string]*PidTask `json:"pid"`       // P&ID 排點＋單線圖工作（key＝EQ|BG 或 EQ|SG）
+	PidDisp   map[string]*PidDisp `json:"pidDisp"`   // 派工進度表匯入的機台狀態
 	PidPeople []string            `json:"pidPeople"` // P&ID 繪製人員
 	Removed   []string            `json:"removed"`   // 手動刪除的機台EQ，匯入管控表時不再自動加回來
 }

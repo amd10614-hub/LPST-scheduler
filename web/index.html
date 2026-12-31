@@ -284,9 +284,20 @@ async function doImportFile(f){
 async function handleFile(f){
   if(!f) return;
   let j; try{ const fd=new FormData(); fd.append('file',f); j=await fetch('/api/sniff',{method:'POST',body:fd}).then(r=>r.json()) }catch(e){toast('讀取檔案失敗：'+e);return}
-  if(j.kind==='ctl') ctlDlg(f);
+  if(j.kind==='dispatch') pidImport(f);
+  else if(j.kind==='ctl') ctlDlg(f);
   else if(j.kind==='project'){ if(confirm('「'+f.name+'」是排程專案檔。\n匯入會取代目前所有資料（程式每天第一次存檔前會自動備份）。\n\n要匯入嗎？')) doImportFile(f) }
   else toast('不認得這個檔案：請拖入專案檔（.json／排程資料.xlsx）或工程管控表（.xlsx）');
+}
+async function pidImport(f){
+  toast('匯入派工進度表中…');
+  const send=async()=>{const fd=new FormData(); fd.append('file',f); const r=await fetch('/api/pidimport',{method:'POST',headers:{'X-Token':TOKEN},body:fd}); return r.json()};
+  let j; try{ j=await send(); if(j.error==='NEEDPWD'){ if(!(await askPwd())) return; j=await send(); } }catch(e){toast('匯入失敗：'+e);return}
+  if(j.error){toast(j.error);return}
+  S=j.state; el('toast').style.display='none'; tab='pid'; render(); const x=j.res, d=el('dlg');
+  d.innerHTML=`<h2 style="color:#17806F">✓ 派工進度表匯入成功</h2><p><b>${esc(f.name)}</b></p>
+   <table class="t"><tr><td>待繪製 V0 草圖（無底色）</td><td><b>${x.Todo}</b> 台</td></tr><tr><td>施工中（黃底，V0 草圖已畫完，可能改 V1 施工圖）</td><td>${x.Wip} 台</td></tr><tr><td>不用畫（灰底：停工／切給別人）</td><td>${x.Skip} 台</td></tr><tr><td>已完工機台：待轉 V2 竣工圖</td><td>${x.V2} 台</td></tr><tr><td>要排進 P&ID 的工作（BG／SG 分開算）</td><td><b>${x.Tasks}</b> 筆</td></tr></table>
+   <div class="foot"><button class="pri" onclick="el('dlg').close()">確定</button></div>`; d.showModal();
 }
 function ctlDlg(f){
   if(!f) return; const d=el('dlg'); const cut=localStorage.getItem('cutoff')||'2026-10-01';
@@ -364,6 +375,9 @@ function render(){
   if(tab==='done') tab='sub';
   el('nav').innerHTML=[['A12','A1A2'],['A3','A3／A3M2'],['sub','已繳交'],['pid','P&ID排程'+(S.pid&&S.pid.urgent?'（急'+S.pid.urgent+'）':'')],['pids','P&ID狀態'],['rules','規則說明']]
     .map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('');
+  el('hdrtools').innerHTML=editMode?`<span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="${(tab==='pid'||tab==='pids')?'把派工進度表（.xlsx）':'把工程管控表（.xlsx）'}拖到這裡，或點一下選檔">📥 拖入${(tab==='pid'||tab==='pids')?'派工進度表':'工程管控表'}</span>
+    <button onclick="addByText()" title="貼上通知文字，自動辨認並新增機台">＋ 新增機台</button>
+    <button onclick="openSettings()">設定</button>`:'';
   if(tab==='sub') return renderSub();
   if(tab==='pid') return renderPid();
   if(tab==='pids') return renderPidStatus();
@@ -385,9 +399,6 @@ function render(){
     ${zoomCtl()}
     <span class="hint">共 ${bl.reduce((a,b)=>a+b.units.length,0)} 台（未交付）｜今天 ${today()}</span>`);
   isoChkBtn();
-  el('hdrtools').innerHTML=editMode?`<span class="dz" onclick="el('ctlfile').click()" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="this.classList.remove('over')" title="把工程管控表（.xlsx）拖到這裡，或點一下選檔">📥 拖入工程管控表</span>
-    <button onclick="addByText()" title="貼上通知文字，自動辨認並新增機台">＋ 新增機台</button>
-    <button onclick="openSettings()">設定</button>`:'';
   if(!editMode) el('legend').style.display='none';
   const people=bl.filter(b=>b.name!=='');
   const _sv=saveScroll();
@@ -717,7 +728,7 @@ function renderPid(){
    <button class="tool ${pidV==='list'?'on':''}" style="background:#fff" onclick="pidV='list';render()">期限清單（BG／SG 分列）</button>
    <input id="pq" type="search" style="padding:5px 8px;border:1px solid #bbb;border-radius:6px;width:200px" placeholder="篩選：機台碼或 Micap" value="${esc(pidQ)}" oninput="pidQ=this.value;renderPid()">
    ${editMode?`<button class="tool" style="background:#fff" onclick="pidAddP()">＋ 新增人員</button><button class="tool" style="background:#fff" onclick="api({op:'pidAuto'})" title="未分配的工作依期限先後，逐筆分給最早做完的人">自動分配</button>`:''}
-   <span class="hint">${S.mode}｜緊急 <b style="color:#C0392B">${P.urgent}</b> 筆｜規則：${P.bands.map(b=>b.min+'點+→前'+b.days+'天').join('、')}（每筆占 ${P.per} 個工作天，完成＝單線圖 V）</span>`;
+   <span class="hint">${S.mode}｜緊急 <b style="color:#C0392B">${P.urgent}</b> 筆｜規則：${P.bands.map(b=>b.min+'點+→前'+b.days+'天').join('、')}（每筆占 ${P.per} 個工作天，待繪製 V0 草圖才排；完成＝單線圖 V 或手動）</span>`;
   let h='';
   if(pidV==='cols'){
     const col=(name,tasks,pool)=>{const t=tasks.filter(pidMatch);const open=t.filter(x=>!x.done);
@@ -737,17 +748,18 @@ function pidDelP(n){ if(confirm('刪除 '+n+'？他的工作會回到未分配�
 function renderPidStatus(){
   const P=S.pid; const keep=document.activeElement&&document.activeElement.id==='pq';
   if(!keep) el('tools').innerHTML=`<input id="pq" type="search" style="padding:5px 8px;border:1px solid #bbb;border-radius:6px;width:220px" placeholder="篩選：機台碼或 Micap" value="${esc(pidQ)}" oninput="pidQ=this.value;el('pstab').innerHTML=pidStRows()">
-   ${[['all','全部'],['todo','未完成'],['done','已完成']].map(([k,n])=>`<button class="tool ${pidF===k?'on':''}" style="background:#fff" onclick="pidF='${k}';renderPidStatus()">${n}</button>`).join('')}
+   ${[['all','全部'],['todo','待繪製V0'],['wip','施工中'],['v2','待轉V2'],['skip','不用畫']].map(([k,n])=>`<button class="tool ${pidF===k?'on':''}" style="background:#fff" onclick="pidF='${k}';renderPidStatus()">${n}</button>`).join('')}
    ${[['','全區'],['A12','A1A2'],['A3','A3']].map(([k,n])=>`<button class="tool ${pidSec===k?'on':''}" style="background:#fff" onclick="pidSec='${k}';renderPidStatus()">${n}</button>`).join('')}
-   <span class="hint">${S.mode}｜所有機台的 P&ID（單線圖）完成狀態，依 Move In 由新到舊；資料來自工程管控表。</span>`;
+   <span class="hint">${S.mode}｜所有機台的 P&ID 狀態（V0 草圖→V1 施工圖→V2 竣工圖），依 Move In 由新到舊。拖入「派工進度表」更新；灰底＝不用畫、黃底＝施工中、無底色＝待繪製 V0、已完工機台＝待轉 V2。</span>`;
   el('main').innerHTML='<div class="page"><table class="t" id="pstab">'+pidStRows()+'</table></div>';
 }
+const PIDST={todo:'<b style="color:#C0392B">待繪製 V0 草圖</b>',wip:'<span style="background:#FFF2CC;padding:1px 6px;border-radius:4px">施工中（V0 已畫，可能改 V1）</span>',v2:'待轉 V2 竣工圖',skip:'<span style="color:#888">不用畫（停工／切給別人）</span>'};
 function pidStRows(){
   const P=S.pid, q=pidQ.trim().toLowerCase();
-  const rows=P.status.filter(r=>(!q||(r.eq+' '+r.micap).toLowerCase().includes(q))&&(!pidSec||r.sec===pidSec)&&(pidF==='all'||(pidF==='done')===r.done));
+  const rows=P.status.filter(r=>(!q||(r.eq+' '+r.micap).toLowerCase().includes(q))&&(!pidSec||r.sec===pidSec)&&(pidF==='all'||(pidF==='todo'||pidF==='wip'||pidF==='v2'||pidF==='skip'?r.st===pidF:true)));
   const v=x=>x==='V'?'<span style="color:#1E7B34;font-weight:700">V</span>':(x==='NA'?'<span class="hint">NA</span>':(x?esc(x):'<span style="color:#C0392B">—</span>'));
-  return '<tr><th>機台EQ</th><th>Micap</th><th>區域</th><th>位置</th><th>BG點</th><th>SG點</th><th>Move In</th><th>單線圖</th><th>CAD-V0</th><th>CAD-V1</th><th>P&ID</th></tr>'+
-   (rows.slice(0,800).map(r=>`<tr class="${r.done?'':'purg'}"><td>${esc(r.eq)}</td><td>${esc(r.micap)}</td><td>${esc(r.sec==='A12'?'A1A2':'A3')}</td><td>${esc(r.loc)}</td><td>${fmt(r.bg)}</td><td>${fmt(r.sg)}</td><td>${esc(r.moveIn)}</td><td>${v(r.single)}</td><td>${v(r.cad0)}</td><td>${v(r.cad1)}</td><td>${r.done?'✔ 完成':'未完成'}</td></tr>`).join('')||'<tr><td colspan="11" class="hint">沒有資料（請先拖入工程管控表）</td></tr>')+(rows.length>800?`<tr><td colspan="11" class="hint">只顯示前 800 筆，請用篩選縮小範圍</td></tr>`:'');
+  return '<tr><th>機台EQ</th><th>Micap</th><th>區域</th><th>位置</th><th>BG點</th><th>SG點</th><th>Move In</th><th>單線圖</th><th>CAD-V0</th><th>CAD-V1</th><th>派圖</th><th>派工進度表狀態</th></tr>'+
+   (rows.slice(0,800).map(r=>`<tr class="${r.st==='todo'?'purg':''}"><td>${esc(r.eq)}</td><td>${esc(r.micap)}</td><td>${esc(r.sec==='A12'?'A1A2':'A3')}</td><td>${esc(r.loc)}</td><td>${fmt(r.bg)}</td><td>${fmt(r.sg)}</td><td>${esc(r.moveIn)}</td><td>${v(r.single)}</td><td>${v(r.cad0)}</td><td>${v(r.cad1)}</td><td>${esc(r.vendor||'')}</td><td>${PIDST[r.st]||'<span class="hint">不在派工表</span>'}</td></tr>`).join('')||'<tr><td colspan="12" class="hint">沒有資料（請先拖入派工進度表）</td></tr>')+(rows.length>800?`<tr><td colspan="11" class="hint">只顯示前 800 筆，請用篩選縮小範圍</td></tr>`:'');
 }
 
 function renderRules(){

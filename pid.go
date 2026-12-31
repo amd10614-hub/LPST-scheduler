@@ -2,7 +2,10 @@ package main
 
 import (
 	"fmt"
+	"github.com/xuri/excelize/v2"
+	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -30,6 +33,146 @@ type PidTask struct {
 	Cad1   string  `json:"cad1"`
 }
 
+// 派工進度表：每台機台的 P&ID 狀態
+type PidDisp struct {
+	Eq     string `json:"eq"`
+	Gas    string `json:"gas"`
+	MoveIn string `json:"moveIn"`
+	Vendor string `json:"vendor"`
+	Loc    string `json:"loc"`
+	St     string `json:"st"` // skip 不用畫（灰底）｜wip 施工中（黃底，已畫完 V0，可能改 V1）｜todo 待繪製 V0（無底色）｜v2 已完工機台 待轉 V2
+}
+
+const dispSheet = "派工一覽表"
+
+func fillKind(f *excelize.File, sheet string, col, row int, cache map[int]string) string {
+	cell, _ := excelize.CoordinatesToCellName(col, row)
+	id, err := f.GetCellStyle(sheet, cell)
+	if err != nil {
+		return "none"
+	}
+	if v, ok := cache[id]; ok {
+		return v
+	}
+	k := "none"
+	if st, err := f.GetStyle(id); err == nil && st != nil && st.Fill.Type == "pattern" && st.Fill.Pattern == 1 && len(st.Fill.Color) > 0 {
+		var r, g, b int
+		hx := strings.TrimPrefix(st.Fill.Color[0], "#")
+		if len(hx) > 6 {
+			hx = hx[len(hx)-6:]
+		}
+		if _, e := fmt.Sscanf(hx, "%02x%02x%02x", &r, &g, &b); len(hx) == 6 && e == nil {
+			mx, mn := math.Max(float64(r), math.Max(float64(g), float64(b))), math.Min(float64(r), math.Min(float64(g), float64(b)))
+			switch {
+			case mx-mn < 40 && mx >= 238: // 白或接近白
+				k = "none"
+			case mx-mn < 40:
+				k = "grey"
+			default:
+				k = "yellow"
+			}
+		}
+	}
+	cache[id] = k
+	return k
+}
+
+type dispResult struct{ Todo, Wip, Skip, V2, Tasks int }
+
+func (p *Project) importDispatch(path string) (*dispResult, error) {
+	f, err := excelize.OpenFile(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	rows, err := f.GetRows(dispSheet, excelize.Options{RawCellValue: true})
+	if err != nil {
+		return nil, fmt.Errorf("這不是派工進度表（找不到工作表「%s」）", dispSheet)
+	}
+	col := func(rs [][]string, name string) int {
+		for _, r := range rs {
+			for i, c := range r {
+				if strings.Contains(strings.ReplaceAll(c, " ", ""), name) {
+					return i
+				}
+			}
+		}
+		return -1
+	}
+	head := rows
+	if len(head) > 3 {
+		head = head[:3]
+	}
+	cN, cG, cM, cV := col(head, "機台名稱"), col(head, "氣體別"), col(head, "Movein"), col(head, "派圖")
+	if cN < 0 || cG < 0 {
+		return nil, fmt.Errorf("派工一覽表欄位對不到（機台名稱／氣體別）")
+	}
+	cLoc, cFl, cP := col(head, "位置"), col(head, "樓層"), col(head, "PHK日期")
+	get := func(r []string, i int) string {
+		if i >= 0 && i < len(r) {
+			return strings.TrimSpace(r[i])
+		}
+		return ""
+	}
+	disp := map[string]*PidDisp{}
+	res := &dispResult{}
+	cache := map[int]string{}
+	for i, r := range rows {
+		eq := strings.ToUpper(get(r, cN))
+		if i < 2 || eq == "" || eq == "機台名稱" {
+			continue
+		}
+		st := "todo"
+		switch fillKind(f, dispSheet, cN+1, i+1, cache) {
+		case "grey":
+			st = "skip"
+			res.Skip++
+		case "yellow":
+			st = "wip"
+			res.Wip++
+		default:
+			res.Todo++
+		}
+		mi := serialDate(get(r, cM))
+		if mi == "" {
+			if t, err := time.Parse("2006/1/2", get(r, cM)); err == nil {
+				mi = t.Format(dfmt)
+			}
+		}
+		if ph := serialDate(get(r, cP)); mi != "" && ph != "" && mi < ph { // 表上常把跨年的 Move In 年份打成前一年
+			if t, err := time.Parse(dfmt, mi); err == nil {
+				mi = t.AddDate(1, 0, 0).Format(dfmt)
+			}
+		}
+		disp[eq] = &PidDisp{Eq: eq, Gas: strings.ToUpper(get(r, cG)), MoveIn: mi, Vendor: get(r, cV), Loc: get(r, cLoc) + "-" + cleanNum(get(r, cFl)), St: st}
+	}
+	if rows2, err := f.GetRows("已完工機台"); err == nil { // 切到已完工機台：待轉 V2
+		h2 := rows2
+		if len(h2) > 2 {
+			h2 = h2[:2]
+		}
+		n2, g2 := col(h2, "機台名稱"), col(h2, "氣體別")
+		for i, r := range rows2 {
+			eq := strings.ToUpper(get(r, n2))
+			if i == 0 || eq == "" || eq == "機台名稱" || disp[eq] != nil {
+				continue
+			}
+			disp[eq] = &PidDisp{Eq: eq, Gas: strings.ToUpper(get(r, g2)), St: "v2"}
+			res.V2++
+		}
+	}
+	p.PidDisp = disp
+	p.pidSync(time.Now())
+	n := 0
+	for _, t := range p.Pid {
+		if !t.done() {
+			n++
+		}
+	}
+	res.Tasks = n
+	return res, nil
+}
+
 func (c *Config) pidBands() []PidBand {
 	if len(c.PidBands) == 0 {
 		return []PidBand{{51, 14}, {26, 11}, {16, 8}, {10, 5}, {5, 3}, {1, 1}}
@@ -50,29 +193,72 @@ func (c *Config) pidLead(pts float64) int {
 
 func (t *PidTask) done() bool { return t.Manual || t.Single == "V" }
 
-// 匯入管控表後：新增／更新 P&ID 工作（Move In 在 30 天前以內、單線圖還沒完成的才新增）
+// 匯入管控表／派工進度表後：同步 P&ID 工作。
+// 有派工進度表：只有「待繪製 V0」（無底色）的機台要排；沒有就用管控表（單線圖還沒完成、Move In 在 30 天前以內）
 func (p *Project) pidSync(now time.Time) {
 	if p.Pid == nil {
 		p.Pid = map[string]*PidTask{}
 	}
 	cut := now.AddDate(0, 0, -30).Format(dfmt)
-	for eq, r := range p.Ctl {
-		for _, bs := range []string{"BG", "SG"} {
-			pts := r.BG
-			if bs == "SG" {
-				pts = r.SG
+	keep := map[string]bool{}
+	up := func(eq, bs string, pts float64, mi string, r CtlRow, hasCtl bool) {
+		key := eq + "|" + bs
+		keep[key] = true
+		t := p.Pid[key]
+		if t == nil {
+			t = &PidTask{Key: key, Eq: eq, BS: bs}
+			p.Pid[key] = t
+		}
+		t.Micap, t.Loc, t.Sec, t.Pts, t.MoveIn = r.Micap, r.Loc, r.Sec, pts, mi
+		t.Single, t.Cad0, t.Cad1 = r.Single, r.Cad0, r.Cad1
+		_ = hasCtl
+	}
+	if len(p.PidDisp) > 0 {
+		for eq, d := range p.PidDisp {
+			if d.St != "todo" {
+				continue
 			}
-			key := eq + "|" + bs
-			t := p.Pid[key]
-			if t == nil {
-				if pts <= 0 || r.MoveIn == "" || r.MoveIn < cut || r.Single == "V" || r.Single == "NA" {
+			r, ok := p.Ctl[eq]
+			mi := d.MoveIn
+			if mi == "" {
+				mi = r.MoveIn
+			}
+			if !ok {
+				r = CtlRow{Eq: eq, Loc: d.Loc}
+			}
+			for _, bs := range []string{"BG", "SG"} {
+				if !strings.Contains(d.Gas, bs) {
 					continue
 				}
-				t = &PidTask{Key: key, Eq: eq, BS: bs}
-				p.Pid[key] = t
+				pts := r.BG
+				if bs == "SG" {
+					pts = r.SG
+				}
+				if ok && pts <= 0 {
+					continue
+				}
+				up(eq, bs, pts, mi, r, ok)
 			}
-			t.Micap, t.Loc, t.Sec, t.Pts, t.MoveIn = r.Micap, r.Loc, r.Sec, pts, r.MoveIn
-			t.Single, t.Cad0, t.Cad1 = r.Single, r.Cad0, r.Cad1
+		}
+	} else {
+		for eq, r := range p.Ctl {
+			for _, bs := range []string{"BG", "SG"} {
+				pts := r.BG
+				if bs == "SG" {
+					pts = r.SG
+				}
+				key := eq + "|" + bs
+				if p.Pid[key] == nil && (pts <= 0 || r.MoveIn == "" || r.MoveIn < cut || r.Single == "V" || r.Single == "NA") {
+					continue
+				}
+				up(eq, bs, pts, r.MoveIn, r, true)
+			}
+		}
+		return
+	}
+	for k := range p.Pid { // 派工進度表已不是「待繪製」的，工作移除
+		if !keep[k] {
+			delete(p.Pid, k)
 		}
 	}
 }
@@ -80,6 +266,7 @@ func (p *Project) pidSync(now time.Time) {
 type PidTaskView struct {
 	*PidTask
 	Done     bool   `json:"done"`
+	Vendor   string `json:"vendor"`
 	Deadline string `json:"deadline"`
 	Lead     int    `json:"lead"`
 	Start    string `json:"start"`
@@ -103,7 +290,16 @@ type PidStatus struct {
 	Single string  `json:"single"`
 	Cad0   string  `json:"cad0"`
 	Cad1   string  `json:"cad1"`
+	St     string  `json:"st"` // 派工進度表狀態：skip／wip／todo／v2（空＝沒在派工表）
+	Vendor string  `json:"vendor"`
 	Done   bool    `json:"done"` // P&ID 都完成了（單線圖 V／NA，或這台所有工作手動完成）
+}
+
+func dlKey(s string) string {
+	if s == "" {
+		return "9999-12-31"
+	}
+	return s
 }
 
 func (p *Project) pidDeadline(t *PidTask) string {
@@ -126,14 +322,18 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 		all = append(all, t)
 	}
 	sort.Slice(all, func(i, j int) bool {
-		a, b := p.pidDeadline(all[i]), p.pidDeadline(all[j])
+		a, b := dlKey(p.pidDeadline(all[i])), dlKey(p.pidDeadline(all[j]))
 		if a != b {
 			return a < b
 		}
 		return all[i].Key < all[j].Key
 	})
 	mk := func(t *PidTask) PidTaskView {
-		return PidTaskView{PidTask: t, Done: t.done(), Deadline: p.pidDeadline(t), Lead: p.Config.pidLead(t.Pts)}
+		vd := ""
+		if d := p.PidDisp[t.Eq]; d != nil {
+			vd = d.Vendor
+		}
+		return PidTaskView{PidTask: t, Vendor: vd, Done: t.done(), Deadline: p.pidDeadline(t), Lead: p.Config.pidLead(t.Pts)}
 	}
 	people := []PidPerson{}
 	idx := map[string]int{}
@@ -188,6 +388,21 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 			}
 		}
 		st = append(st, PidStatus{Eq: r.Eq, Micap: r.Micap, Loc: r.Loc, Sec: r.Sec, BG: r.BG, SG: r.SG, MoveIn: r.MoveIn, Single: r.Single, Cad0: r.Cad0, Cad1: r.Cad1, Done: d})
+	}
+	for eq, d := range p.PidDisp {
+		if _, ok := p.Ctl[eq]; ok {
+			continue
+		}
+		st = append(st, PidStatus{Eq: eq, Loc: d.Loc, MoveIn: d.MoveIn})
+	}
+	for i := range st {
+		if d := p.PidDisp[st[i].Eq]; d != nil {
+			st[i].St, st[i].Vendor = d.St, d.Vendor
+			if st[i].MoveIn == "" {
+				st[i].MoveIn = d.MoveIn
+			}
+			st[i].Done = d.St != "todo"
+		}
 	}
 	sort.Slice(st, func(i, j int) bool {
 		if st[i].MoveIn != st[j].MoveIn {
@@ -276,7 +491,7 @@ func pidOp(o op) error {
 			ts = append(ts, t)
 		}
 		sort.Slice(ts, func(i, j int) bool {
-			a, b := proj.pidDeadline(ts[i]), proj.pidDeadline(ts[j])
+			a, b := dlKey(proj.pidDeadline(ts[i])), dlKey(proj.pidDeadline(ts[j]))
 			if a != b {
 				return a < b
 			}
@@ -302,4 +517,11 @@ func pidOp(o op) error {
 		}
 	}
 	return nil
+}
+
+func cleanNum(s string) string {
+	if f, err := strconv.ParseFloat(s, 64); err == nil {
+		return strconv.FormatFloat(f, 'g', 10, 64)
+	}
+	return s
 }
