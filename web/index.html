@@ -203,6 +203,7 @@ tr.pdone td{color:#888}.pst{width:100%;font-size:13px}.pst th,.pst td{white-spac
 <span style="flex:1"></span>
 <span class="hint" id="sync" style="color:#aab"></span>
 
+<button id="fbbtn" onclick="feedbackDlg()" title="有問題或想改的地方，按這裡告訴編輯者">💬 回報</button>
 <button id="editbtn" onclick="toggleEdit()">編輯</button>
 <span class="menu"><button onclick="toggleMenu(event)">匯出 ▾</button>
  <div id="menu">
@@ -692,12 +693,33 @@ function copyText(t,msg){
 function noticePanel(){
   const ns=(S.notices||[]).filter(n=>!n.done).slice().reverse();
   return `<h3>狀態變更通知 <span class="chip w">${ns.length}</span></h3>`+(ns.length?ns.map(n=>`<div class="rq" style="background:#FFFBEA"><pre style="margin:0 0 6px;font:inherit;white-space:pre-wrap;line-height:1.6">${esc(noticeText(n))}</pre>
-    <div class="bt"><button class="pri" onclick="copyNotice('${n.id}')">複製</button><button onclick="api({op:'doneNotice',id:'${n.id}'})">已核實</button></div></div>`).join('')
+    <div class="bt"><button class="pri" onclick="copyNotice('${n.id}')">複製</button><button onclick="api({op:'doneNotice',id:'${n.id}'})">已核實</button>${n.prev?`<button onclick="if(confirm('駁回這筆已交付？機台會還原成按之前的狀態'))api({op:'rejectNotice',id:'${n.id}'})">駁回</button>`:''}</div></div>`).join('')
     +(ns.length>1?`<div class="bt" style="margin-bottom:10px"><button onclick="api({op:'doneNotice',id:'*'})">全部已核實</button></div>`:''):'<div class="hint" style="padding:8px">目前沒有新的通知</div>');
+}
+function fbText(f){return `【使用者回報】${f.kind||''}｜${f.by||'未填名字'}｜${f.at}｜頁面：${f.page||''}｜版本 ${f.ver||''}\n${f.text}`}
+function copyFb(id){const f=(S.feedback||[]).find(x=>x.id===id); if(f) copyText(fbText(f),'已複製回報內容，貼給 Claude 一起改')}
+function feedbackPanel(){
+  const fs=(S.feedback||[]).filter(f=>!f.done).slice().reverse();
+  return `<h3 style="margin-top:14px">使用者回報 <span class="chip w">${fs.length}</span></h3>`+(fs.length?fs.map(f=>`<div class="rq" style="background:#EEF6FF"><div class="rqd"><b>${esc(f.kind||'回報')}</b>｜${esc(f.by||'未填名字')}｜${esc((f.at||'').slice(5))}｜${esc(f.page||'')}</div>
+    <pre style="margin:4px 0 6px;font:inherit;white-space:pre-wrap;line-height:1.6">${esc(f.text)}</pre>
+    <div class="bt"><button class="pri" onclick="copyFb('${f.id}')">複製</button><button onclick="api({op:'doneFeedback',id:'${f.id}'})">已處理</button></div></div>`).join('')
+    +(fs.length>1?`<div class="bt" style="margin-bottom:10px"><button onclick="api({op:'doneFeedback',id:'*'})">全部已處理</button></div>`:''):'<div class="hint" style="padding:8px">目前沒有回報</div>');
+}
+function feedbackDlg(){
+  const who=localStorage.getItem('who')||''; const d=el('dlg');
+  const pg=({A12:'A1A2',A3:'A3／A3M2',sub:'已繳交',pid:'P&ID排程',pids:'P&ID狀態',cut:'切給別家',rules:'規則說明'})[tab]||String(tab);
+  d.innerHTML=`<h2>💬 回報問題或建議</h2><div class="grid" style="grid-template-columns:90px 1fr"><label>你的名字</label><input type="text" id="fb_by" value="${esc(who)}">
+   <label>類型</label><select id="fb_k"><option>資料有誤</option><option>操作問題</option><option>建議</option><option>其他</option></select>
+   <label>內容</label><textarea id="fb_t" rows="5" placeholder="哪一台機台、哪個畫面、哪裡不對或想怎麼改"></textarea></div>
+   <div class="hint" style="margin-top:8px">目前頁面：${esc(pg)}。編輯者會在左側的「使用者回報」看到。</div>
+   <div class="foot"><button id="fb_c">取消</button><button class="pri" id="fb_ok">送出</button></div>`;
+  d.showModal(); (who?el('fb_t'):el('fb_by')).focus(); el('fb_c').onclick=()=>d.close();
+  el('fb_ok').onclick=async()=>{const by=el('fb_by').value.trim(), t=el('fb_t').value.trim(); if(!by){toast('請填寫你的名字');return} if(!t){toast('請寫下要回報的內容');return}
+    localStorage.setItem('who',by); d.close(); await api({op:'feedback',by,type:el('fb_k').value,sec:pg,text:t}); toast('已送出回報，謝謝')};
 }
 function reqPanel(){
   const rs=(S.requests||[]).filter(r=>r.status==='待處理');
-  return `<div id="reqp" class="lsec ${npClosed?'closed':''}">${noticePanel()}<h3 style="margin-top:14px">變更請求 <span class="chip w">${rs.length}</span></h3>`+
+  return `<div id="reqp" class="lsec ${npClosed?'closed':''}">${noticePanel()}${feedbackPanel()}<h3 style="margin-top:14px">變更請求 <span class="chip w">${rs.length}</span></h3>`+
    (rs.length?rs.map(r=>`<div class="rq"><div><b>${r.type==='addPerson'||r.type==='delPerson'?(SECN[r.to.split('|')[0]]||''):esc(r.eq)}</b></div>
      <div class="rqd">${r.type==='pidLayout'?'P&ID：<b>排點完成</b>':r.type==='pidDraw'?'P&ID：<b>單線圖完成</b>':r.type==='pidJobDone'?'P&ID：<b>改圖／轉版完成</b>':r.type==='addPerson'?`新增人員：<b>${esc(r.eq)}</b>${r.joined?`（新人，初繪日 ${esc(r.joined)}）`:''}`:r.type==='delPerson'?`刪除人員：<b>${esc(r.eq)}</b>`:r.type==='transfer'?`換人：${esc(blkName(r.from))} → <b>${esc(blkName(r.to))}</b>`:`改順序：${esc(blkName(r.from))} 第 ${(()=>{const b=S.blocks.find(x=>x.sec+'|'+x.name===r.from);const i=b?b.units.findIndex(x=>x.key===r.key):-1;return i<0?'?':i+1})()} 位 → 第 ${r.index+1} 位`}</div>
      <div class="rqd">請求者：<b>${esc(r.by)}</b>｜${esc(r.at.slice(5))}</div>

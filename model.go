@@ -124,15 +124,39 @@ type Block struct {
 }
 
 type Notice struct {
-	ID    string `json:"id"`
-	At    string `json:"at"`
-	Date  string `json:"date"`
-	Micap string `json:"micap"`
-	Eq    string `json:"eq"`
-	Secs  string `json:"secs"`
-	Ver   string `json:"ver"`
-	Text  string `json:"text"`
-	Done  bool   `json:"done"`
+	ID       string      `json:"id"`
+	At       string      `json:"at"`
+	Date     string      `json:"date"`
+	Micap    string      `json:"micap"`
+	Eq       string      `json:"eq"`
+	Secs     string      `json:"secs"`
+	Ver      string      `json:"ver"`
+	Text     string      `json:"text"`
+	Done     bool        `json:"done"`
+	Key      string      `json:"key,omitempty"`
+	Prev     *NoticePrev `json:"prev,omitempty"` // 已交付前的狀態，編輯者「駁回」時還原
+	Rejected bool        `json:"rejected,omitempty"`
+}
+
+// NoticePrev 一般模式按「已交付」之前的驗證狀態
+type NoticePrev struct {
+	Verify        string `json:"verify"`
+	GtAt          string `json:"gtAt"`
+	Retreat       bool   `json:"retreat"`
+	DeliveredDate string `json:"deliveredDate"`
+	DeliveredTo   string `json:"deliveredTo"`
+}
+
+// Feedback 使用者回報（任何人都能送出，編輯者在左側看到）
+type Feedback struct {
+	ID   string `json:"id"`
+	At   string `json:"at"`
+	By   string `json:"by"`
+	Kind string `json:"kind"`
+	Page string `json:"page"`
+	Ver  string `json:"ver"`
+	Text string `json:"text"`
+	Done bool   `json:"done"`
 }
 
 type Project struct {
@@ -143,6 +167,7 @@ type Project struct {
 	UpdatedAt    string                 `json:"updatedAt"`
 	Requests     []Request              `json:"requests"`
 	MinApp       string                 `json:"minApp"`
+	Feedback     []Feedback             `json:"feedback"`
 	Notices      []Notice               `json:"notices"` // 狀態變更通知（一般模式按「已交付」產生，編輯者在左側複製）
 	PwdSalt      string                 `json:"pwdSalt"`
 	PwdHash      string                 `json:"pwdHash"`

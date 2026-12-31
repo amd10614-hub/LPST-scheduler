@@ -379,7 +379,7 @@ func buildState() map[string]interface{} {
 		bv = append(bv, v)
 	}
 	del := proj.doneViews(time.Now())
-	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "mode": mode, "version": myVersion(), "pathLocked": defaultShared != "", "loadErr": loadErr, "newer": newerTag, "locked": true, "requests": proj.Requests, "notices": proj.Notices, "removed": removedList(), "cut": proj.cutList(), "pid": proj.pidView(time.Now())}
+	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "mode": mode, "version": myVersion(), "pathLocked": defaultShared != "", "loadErr": loadErr, "newer": newerTag, "locked": true, "requests": proj.Requests, "notices": proj.Notices, "feedback": proj.Feedback, "removed": removedList(), "cut": proj.cutList(), "pid": proj.pidView(time.Now())}
 }
 
 type op struct {
@@ -808,6 +808,7 @@ func apply(o op) error {
 		if u == nil || proj.blockOf(o.Key) == nil {
 			return fmt.Errorf("找不到機台")
 		}
+		prev := &NoticePrev{Verify: u.Verify, GtAt: u.GtAt, Retreat: u.Retreat, DeliveredDate: u.DeliveredDate, DeliveredTo: u.DeliveredTo}
 		u.Verify, u.GtAt, u.Retreat = "self", "", false
 		u.DeliveredDate, u.DeliveredTo = o.Date, o.To
 		secs := []string{}
@@ -816,7 +817,7 @@ func apply(o op) error {
 		}
 		proj.Seq++
 		proj.Notices = append(proj.Notices, Notice{ID: fmt.Sprintf("n%d", proj.Seq), At: time.Now().Format("2006-01-02 15:04"), Date: o.Date,
-			Micap: u.Micap, Eq: u.Eq, Secs: strings.Join(secs, "/"), Ver: o.Ver, Text: o.Text})
+			Micap: u.Micap, Eq: u.Eq, Secs: strings.Join(secs, "/"), Ver: o.Ver, Text: o.Text, Key: o.Key, Prev: prev})
 		if n := len(proj.Notices); n > 200 {
 			proj.Notices = proj.Notices[n-200:]
 		}
@@ -833,6 +834,51 @@ func apply(o op) error {
 				return fmt.Errorf("備註不可空白（要刪除請按刪除）")
 			}
 			u.Logs[o.Index].Text = t
+		}
+	case "rejectNotice": // 編輯者駁回「已交付」：把機台還原成按之前的狀態
+		var nt *Notice
+		for i := range proj.Notices {
+			if proj.Notices[i].ID == o.ID {
+				nt = &proj.Notices[i]
+			}
+		}
+		if nt == nil || nt.Done {
+			return fmt.Errorf("這筆通知已處理或不存在")
+		}
+		if nt.Prev == nil || nt.Key == "" {
+			return fmt.Errorf("這筆通知不能駁回")
+		}
+		if u := proj.Units[nt.Key]; u != nil {
+			u.Verify, u.GtAt, u.Retreat = nt.Prev.Verify, nt.Prev.GtAt, nt.Prev.Retreat
+			u.DeliveredDate, u.DeliveredTo = nt.Prev.DeliveredDate, nt.Prev.DeliveredTo
+		}
+		nt.Done, nt.Rejected = true, true
+	case "feedback": // 使用者回報（一般模式也能送）
+		t := strings.TrimSpace(o.Text)
+		if t == "" {
+			return fmt.Errorf("請寫下要回報的內容")
+		}
+		if len([]rune(t)) > 2000 {
+			t = string([]rune(t)[:2000])
+		}
+		proj.Seq++
+		cut := func(x string, n int) string {
+			r := []rune(strings.TrimSpace(x))
+			if len(r) > n {
+				r = r[:n]
+			}
+			return string(r)
+		}
+		proj.Feedback = append(proj.Feedback, Feedback{ID: fmt.Sprintf("f%d", proj.Seq), At: time.Now().Format("2006-01-02 15:04"),
+			By: cut(o.By, 30), Kind: cut(o.Type, 10), Page: cut(o.Sec, 40), Ver: myVersion(), Text: t})
+		if n := len(proj.Feedback); n > 300 {
+			proj.Feedback = proj.Feedback[n-300:]
+		}
+	case "doneFeedback":
+		for i := range proj.Feedback {
+			if proj.Feedback[i].ID == o.ID || o.ID == "*" {
+				proj.Feedback[i].Done = true
+			}
 		}
 	case "doneNotice": // 編輯者處理完（或清除）通知
 		for i := range proj.Notices {
@@ -1256,7 +1302,7 @@ func main() {
 			jsonOut(w, map[string]interface{}{"error": "資料檔讀取失敗，目前無法修改：" + loadErr + "（請確認檔案沒有被 Excel 開著，程式會自動重試）", "state": buildState()})
 			return
 		}
-		if o.Op != "request" && o.Op != "deliver" && o.Op != "check" && !authOK(r) {
+		if o.Op != "request" && o.Op != "feedback" && o.Op != "deliver" && o.Op != "check" && !authOK(r) {
 			jsonOut(w, map[string]interface{}{"error": "NEEDPWD", "state": buildState()})
 			return
 		}
