@@ -36,6 +36,12 @@ type PidTask struct {
 	Dn0      bool    `json:"dn0"`
 	Dn1      bool    `json:"dn1"`
 	Dn2      bool    `json:"dn2"`
+	Dis      bool    `json:"dis"` // 拆機：不派給 BG／SG，只給「拆機」人員
+	Due      string  `json:"due"` // CAD 管控表的預計繳交日（沒有 Move In 時當期限）
+	Note     string  `json:"note"`
+	Drawer   string  `json:"drawer"`
+	Visit    string  `json:"visit"`
+	PtsTxt   string  `json:"ptsTxt"`
 	Single   string  `json:"single"`
 	Cad0     string  `json:"cad0"`
 	Cad1     string  `json:"cad1"`
@@ -190,6 +196,17 @@ func (p *Project) importDispatch(path string) (*dispResult, error) {
 	return res, nil
 }
 
+// 人員類別 kind（空白＝都可以／BG／SG／拆機）能不能接這筆工作：拆機的工作只給拆機人員，BG／SG 人員不接
+func pidKindOK(kind string, t *PidTask) bool {
+	if kind == "" {
+		return true
+	}
+	if t.Dis {
+		return kind == "拆機"
+	}
+	return kind == t.BS
+}
+
 func (c *Config) pidBands() []PidBand {
 	if len(c.PidBands) == 0 {
 		return []PidBand{{51, 14}, {26, 11}, {16, 8}, {10, 5}, {5, 3}, {1, 1}}
@@ -227,6 +244,9 @@ func (p *Project) pidLevels(eq, bs string) (bool, bool, bool, string) {
 			v0 = t.stepsDone()
 		}
 		return v0, t.Dn1, t.Dn2, t.Job
+	}
+	if c := p.PidCad[eq+"|"+bs]; c != nil {
+		return c.Status == "達成" || c.Draw != "", c.V1 != "", c.V2 != "", ""
 	}
 	if d := p.PidDisp[eq]; d != nil {
 		switch d.St {
@@ -298,7 +318,57 @@ func (p *Project) pidSync(now time.Time) {
 		t.Single, t.Cad0, t.Cad1 = r.Single, r.Cad0, r.Cad1
 		_ = hasCtl
 	}
-	if len(p.PidDisp) > 0 {
+	if len(p.PidCad) > 0 {
+		for _, c := range p.PidCad {
+			if c.Status != "尚未開始" && c.Status != "進行中" {
+				continue
+			}
+			if c.Layout != "" && c.Draw != "" { // 排點和單線圖都完成了：不用排
+				continue
+			}
+			r, hasCtl := p.Ctl[c.Eq]
+			if !hasCtl {
+				r = CtlRow{Eq: c.Eq, Micap: c.Micap}
+			}
+			mi := r.MoveIn
+			phk := ""
+			if d := p.PidDisp[c.Eq]; d != nil {
+				if mi == "" {
+					mi = d.MoveIn
+				}
+				phk = d.Phk
+				if r.Loc == "" {
+					r.Loc, r.Sec = d.Loc, d.Sec
+				}
+			}
+			_ = phk
+			if r.Sec == "" {
+				r.Sec = "A3"
+				if strings.HasPrefix(strings.ToUpper(c.Plant), "A1") || strings.HasPrefix(strings.ToUpper(c.Plant), "A2") {
+					r.Sec = "A12"
+				}
+			}
+			if r.Loc == "" {
+				r.Loc = c.Plant + "-" + c.Area
+			}
+			pts := c.Pts
+			if pts == 0 {
+				pts = map[string]float64{"BG": r.BG, "SG": r.SG}[c.BS]
+			}
+			if v, has := p.PidPts[c.Eq+"|"+c.BS]; has {
+				pts = v
+			}
+			up(c.Eq, c.BS, pts, mi, r, hasCtl)
+			t := p.Pid[c.Eq+"|"+c.BS]
+			t.Dis, t.Due, t.Note, t.Drawer, t.Visit, t.PtsTxt = c.Dis, c.Due, c.Note, c.Drawer, c.Visit, c.PtsTxt
+			if c.Layout != "" {
+				t.LayoutOK = true
+			}
+			if c.Draw != "" {
+				t.DrawOK = true
+			}
+		}
+	} else if len(p.PidDisp) > 0 {
 		for eq, d := range p.PidDisp {
 			if d.St != "todo" {
 				continue
@@ -373,12 +443,21 @@ type PidPerson struct {
 }
 
 type PidFlag struct {
-	Person string `json:"person"`
-	Layout bool   `json:"layout"`
-	V0     bool   `json:"v0"`
-	V1     bool   `json:"v1"`
-	V2     bool   `json:"v2"`
-	Job    string `json:"job"`
+	Person string  `json:"person"`
+	Layout bool    `json:"layout"`
+	V0     bool    `json:"v0"`
+	V1     bool    `json:"v1"`
+	V2     bool    `json:"v2"`
+	Job    string  `json:"job"`
+	Exists bool    `json:"exists"` // CAD 管控表有這一列
+	Stat   string  `json:"stat"`
+	Note   string  `json:"note"`
+	Drawer string  `json:"drawer"`
+	Dis    bool    `json:"dis"`
+	PtsTxt string  `json:"ptsTxt"`
+	CPts   float64 `json:"cpts"`
+	LD     string  `json:"ld"`
+	DD     string  `json:"dd"`
 }
 
 type PidStatus struct {
@@ -415,7 +494,7 @@ func dlKey(s string) string {
 func (p *Project) pidDeadline(t *PidTask) string {
 	d, err := time.Parse(dfmt, t.MoveIn)
 	if err != nil {
-		return ""
+		return t.Due
 	}
 	return d.AddDate(0, 0, -p.Config.pidLead(t.Pts)).Format(dfmt)
 }
@@ -532,6 +611,23 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 		}
 		st = append(st, PidStatus{Eq: eq, Loc: d.Loc, Sec: d.Sec, MoveIn: d.MoveIn})
 	}
+	{
+		seen := map[string]bool{}
+		for _, x := range st {
+			seen[x.Eq] = true
+		}
+		for _, c := range p.PidCad {
+			if seen[c.Eq] {
+				continue
+			}
+			seen[c.Eq] = true
+			sec := "A3"
+			if a := strings.ToUpper(c.Plant); strings.HasPrefix(a, "A1") || strings.HasPrefix(a, "A2") {
+				sec = "A12"
+			}
+			st = append(st, PidStatus{Eq: c.Eq, Micap: c.Micap, Loc: c.Plant + "-" + c.Area, Sec: sec, MoveIn: c.Visit})
+		}
+	}
 	{ // 管控表裡有、但派工表是「待轉 V2」且太早的，也不顯示
 		keepSt := st[:0]
 		for _, x := range st {
@@ -548,6 +644,10 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 			f := &PidFlag{V0: v0, V1: v1, V2: v2, Job: job, Layout: v0}
 			if t := p.Pid[st[i].Eq+"|"+bs]; t != nil {
 				f.Person, f.Layout = t.Person, t.LayoutOK || t.Single == "V" || v0
+			}
+			if c := p.PidCad[st[i].Eq+"|"+bs]; c != nil {
+				f.Exists, f.Stat, f.Note, f.Drawer, f.Dis, f.PtsTxt, f.CPts, f.LD, f.DD = true, c.Status, c.Note, c.Drawer, c.Dis, c.PtsTxt, c.Pts, c.Layout, c.Draw
+				f.Layout = f.Layout || c.Layout != ""
 			}
 			if bs == "BG" {
 				st[i].BGT = f
@@ -582,7 +682,7 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 		return st[i].Eq < st[j].Eq
 	})
 	bands := p.Config.pidBands()
-	return map[string]interface{}{"people": people, "pool": pool, "list": list, "status": st, "urgent": urgent, "bands": bands, "per": per}
+	return map[string]interface{}{"people": people, "pool": pool, "list": list, "status": st, "hasCad": len(p.PidCad) > 0, "urgent": urgent, "bands": bands, "per": per}
 }
 
 func pidOp(o op) error {
@@ -604,8 +704,12 @@ func pidOp(o op) error {
 			if !ok {
 				return fmt.Errorf("找不到這個人")
 			}
-			if k := proj.PidKind[o.Name]; k != "" && k != t.BS {
-				return fmt.Errorf("%s 是 %s 人員，不能分配 %s 的工作", o.Name, k, t.BS)
+			if k := proj.PidKind[o.Name]; !pidKindOK(k, t) {
+				w := t.BS
+				if t.Dis {
+					w = "拆機"
+				}
+				return fmt.Errorf("%s 是 %s 人員，不能分配 %s 的工作", o.Name, k, w)
 			}
 		}
 		t.Person = o.Name
@@ -695,15 +799,15 @@ func pidOp(o op) error {
 		}
 		proj.PidKind[n] = o.Type
 	case "pidSetKind": // 改人員負責 BG／SG（空白＝都可以）；已分配但不符的工作回到未分配
-		if o.Type != "" && o.Type != "BG" && o.Type != "SG" {
-			return fmt.Errorf("類別只能是 BG 或 SG")
+		if o.Type != "" && o.Type != "BG" && o.Type != "SG" && o.Type != "拆機" {
+			return fmt.Errorf("類別只能是 BG、SG 或 拆機")
 		}
 		if proj.PidKind == nil {
 			proj.PidKind = map[string]string{}
 		}
 		proj.PidKind[o.Name] = o.Type
 		for _, t := range proj.Pid {
-			if t.Person == o.Name && o.Type != "" && t.BS != o.Type {
+			if t.Person == o.Name && !pidKindOK(o.Type, t) {
 				t.Person = ""
 			}
 		}
@@ -765,7 +869,7 @@ func pidOp(o op) error {
 			}
 			best := ""
 			for _, n := range proj.PidPeople {
-				if k := proj.PidKind[n]; k != "" && k != t.BS {
+				if !pidKindOK(proj.PidKind[n], t) {
 					continue
 				}
 				if best == "" || cur[n].Before(cur[best]) {

@@ -1366,6 +1366,52 @@ func main() {
 		undoStack = append(undoStack, snap)
 		jsonOut(w, map[string]interface{}{"state": buildState(), "res": res})
 	})
+	mux.HandleFunc("/api/cadimport", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		unlock := lockShared()
+		defer unlock()
+		refresh()
+		if loadErr != "" {
+			jsonOut(w, map[string]interface{}{"error": "資料檔讀取失敗，目前無法匯入：" + loadErr})
+			return
+		}
+		if !authOK(r) {
+			jsonOut(w, map[string]interface{}{"error": "NEEDPWD"})
+			return
+		}
+		r.ParseMultipartForm(256 << 20)
+		file, _, err := r.FormFile("file")
+		if err != nil {
+			jsonOut(w, map[string]interface{}{"error": "沒收到檔案"})
+			return
+		}
+		defer file.Close()
+		tmp, _ := os.CreateTemp("", "cad*.xlsx")
+		io.Copy(tmp, file)
+		tmp.Close()
+		defer os.Remove(tmp.Name())
+		snap, _ := json.Marshal(proj)
+		res, err := proj.importCad(tmp.Name())
+		restore := func() {
+			var p Project
+			if json.Unmarshal(snap, &p) == nil {
+				proj = &p
+			}
+		}
+		if err != nil {
+			restore()
+			jsonOut(w, map[string]interface{}{"error": err.Error()})
+			return
+		}
+		if err := save(); err != nil {
+			restore()
+			jsonOut(w, map[string]interface{}{"error": err.Error()})
+			return
+		}
+		undoStack = append(undoStack, snap)
+		jsonOut(w, map[string]interface{}{"state": buildState(), "res": res})
+	})
 	mux.HandleFunc("/api/update", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" { // 立即更新並重新啟動
 			if selfUpdate() {
@@ -1464,6 +1510,10 @@ func main() {
 		for _, s := range f.GetSheetList() {
 			if s == ctlSheet {
 				kind = "ctl"
+				break
+			}
+			if strings.Contains(s, "單線") && strings.Contains(s, "V0") && strings.Contains(s, "管控表") {
+				kind = "cad"
 				break
 			}
 			if s == dispSheet {
