@@ -893,7 +893,7 @@ func apply(o op) error {
 		if b != nil {
 			b.Joined = o.Joined
 		}
-	case "pidAssign", "pidStep", "pidSetKind", "pidPts", "pidDone", "pidAddPerson", "pidDelPerson", "pidAuto":
+	case "pidAssign", "pidJob", "pidJobDone", "pidStep", "pidSetKind", "pidPts", "pidDone", "pidAddPerson", "pidDelPerson", "pidAuto":
 		return pidOp(o)
 	case "remove":
 		if u := proj.Units[o.Key]; u != nil && u.Eq != "" {

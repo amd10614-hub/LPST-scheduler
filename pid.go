@@ -30,6 +30,12 @@ type PidTask struct {
 	Manual   bool    `json:"manual"`   // 舊版手動完成（相容）
 	LayoutOK bool    `json:"layoutOk"` // 排點完成
 	DrawOK   bool    `json:"drawOk"`   // 單線圖（V0 草圖）完成
+	Ver      int     `json:"ver"`
+	Job      string  `json:"job"` // v0＝第一次繪製；v0r＝V0 改圖；v1＝改圖轉 V1；v2＝轉 V2；空白＝沒有待辦（不在排程）
+	Top      int     `json:"top"` // 重新進排程時的置頂順序（大的排前面）
+	Dn0      bool    `json:"dn0"`
+	Dn1      bool    `json:"dn1"`
+	Dn2      bool    `json:"dn2"`
 	Single   string  `json:"single"`
 	Cad0     string  `json:"cad0"`
 	Cad1     string  `json:"cad1"`
@@ -202,7 +208,72 @@ func (c *Config) pidLead(pts float64) int {
 	return 1
 }
 
-func (t *PidTask) done() bool { return t.Manual || t.Single == "V" || (t.LayoutOK && t.DrawOK) }
+func (t *PidTask) stepsDone() bool { return t.Manual || t.Single == "V" || (t.LayoutOK && t.DrawOK) }
+func (t *PidTask) done() bool {
+	switch t.Job {
+	case "":
+		return true
+	case "v0":
+		return t.stepsDone()
+	}
+	return false
+}
+
+// 一台機台的 BG 或 SG 目前 V0／V1／V2 各完成了沒
+func (p *Project) pidLevels(eq, bs string) (bool, bool, bool, string) {
+	if t := p.Pid[eq+"|"+bs]; t != nil && t.Ver >= 2 {
+		v0 := t.Dn0
+		if t.Job == "v0" {
+			v0 = t.stepsDone()
+		}
+		return v0, t.Dn1, t.Dn2, t.Job
+	}
+	if d := p.PidDisp[eq]; d != nil {
+		switch d.St {
+		case "wip":
+			return true, false, false, ""
+		case "v2":
+			return true, true, false, ""
+		}
+	}
+	return false, false, false, ""
+}
+
+func (p *Project) pidEnsure(eq, bs string) *PidTask {
+	key := eq + "|" + bs
+	if t := p.Pid[key]; t != nil {
+		return t
+	}
+	r, ok := p.Ctl[eq]
+	d := p.PidDisp[eq]
+	pts := r.BG
+	if bs == "SG" {
+		pts = r.SG
+	}
+	if v, has := p.PidPts[key]; has {
+		pts = v
+	}
+	t := &PidTask{Key: key, Eq: eq, BS: bs, Micap: r.Micap, Loc: r.Loc, Sec: r.Sec, Pts: pts, MoveIn: r.MoveIn, Single: r.Single, Cad0: r.Cad0, Cad1: r.Cad1, Ver: 2}
+	if d != nil {
+		if d.MoveIn != "" {
+			t.MoveIn = d.MoveIn
+		}
+		if !ok {
+			t.Loc, t.Sec = d.Loc, d.Sec
+		}
+		switch d.St {
+		case "wip":
+			t.Dn0 = true
+		case "v2":
+			t.Dn0, t.Dn1 = true, true
+		}
+	}
+	if p.Pid == nil {
+		p.Pid = map[string]*PidTask{}
+	}
+	p.Pid[key] = t
+	return t
+}
 
 // 匯入管控表／派工進度表後：同步 P&ID 工作。
 // 有派工進度表：只有「待繪製 V0」（無底色）的機台要排；沒有就用管控表（單線圖還沒完成、Move In 在 30 天前以內）
@@ -219,6 +290,9 @@ func (p *Project) pidSync(now time.Time) {
 		if t == nil {
 			t = &PidTask{Key: key, Eq: eq, BS: bs}
 			p.Pid[key] = t
+		}
+		if t.Ver < 2 {
+			t.Ver, t.Job = 2, "v0"
 		}
 		t.Micap, t.Loc, t.Sec, t.Pts, t.MoveIn = r.Micap, r.Loc, r.Sec, pts, mi
 		t.Single, t.Cad0, t.Cad1 = r.Single, r.Cad0, r.Cad1
@@ -272,8 +346,8 @@ func (p *Project) pidSync(now time.Time) {
 		}
 		return
 	}
-	for k := range p.Pid { // 派工進度表已不是「待繪製」的，工作移除
-		if !keep[k] {
+	for k, t := range p.Pid { // 派工進度表已不是「待繪製」的，第一次繪製的工作移除（改圖／轉版的不動）
+		if !keep[k] && t.Job == "v0" {
 			delete(p.Pid, k)
 		}
 	}
@@ -301,8 +375,10 @@ type PidPerson struct {
 type PidFlag struct {
 	Person string `json:"person"`
 	Layout bool   `json:"layout"`
-	Draw   bool   `json:"draw"`
-	Done   bool   `json:"done"`
+	V0     bool   `json:"v0"`
+	V1     bool   `json:"v1"`
+	V2     bool   `json:"v2"`
+	Job    string `json:"job"`
 }
 
 type PidStatus struct {
@@ -344,7 +420,16 @@ func (p *Project) pidDeadline(t *PidTask) string {
 	return d.AddDate(0, 0, -p.Config.pidLead(t.Pts)).Format(dfmt)
 }
 
+func (p *Project) pidMigrate() {
+	for _, t := range p.Pid {
+		if t.Ver < 2 {
+			t.Ver, t.Job = 2, "v0"
+		}
+	}
+}
+
 func (p *Project) pidView(now time.Time) map[string]interface{} {
+	p.pidMigrate()
 	hol := p.Config.holSet()
 	today := now.Format(dfmt)
 	per := p.Config.PidDays
@@ -356,6 +441,9 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 		all = append(all, t)
 	}
 	sort.Slice(all, func(i, j int) bool {
+		if all[i].Top != all[j].Top {
+			return all[i].Top > all[j].Top
+		}
 		a, b := dlKey(p.pidDeadline(all[i])), dlKey(p.pidDeadline(all[j]))
 		if a != b {
 			return a < b
@@ -391,17 +479,15 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 				en := addWork(st, per, hol)
 				v.Start, v.End = st.Format(dfmt), en.Format(dfmt)
 				cur[t.Person] = en.AddDate(0, 0, 1)
-				v.Urgent = v.Deadline != "" && v.End > v.Deadline
+				v.Urgent = t.Job == "v0" && v.Deadline != "" && v.End > v.Deadline
 				people[i].Tasks = append(people[i].Tasks, v)
 			} else {
-				v.Urgent = v.Deadline != "" && v.Deadline <= today
+				v.Urgent = t.Job == "v0" && v.Deadline != "" && v.Deadline <= today
 				pool = append(pool, v)
 			}
 			if v.Urgent {
 				urgent++
 			}
-		} else if i, ok := idx[t.Person]; ok && t.Person != "" {
-			people[i].Tasks = append(people[i].Tasks, v)
 		}
 		list = append(list, v)
 	}
@@ -423,12 +509,12 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 		}
 		pb, ps := "", ""
 		var fb, fs *PidFlag
+		_, _ = fb, fs
 		for _, t := range byEq[r.Eq] {
-			f := &PidFlag{Person: t.Person, Layout: t.LayoutOK || t.Single == "V", Draw: t.DrawOK || t.Manual || t.Single == "V", Done: t.done()}
 			if t.BS == "BG" {
-				pb, fb = t.Person, f
+				pb = t.Person
 			} else {
-				ps, fs = t.Person, f
+				ps = t.Person
 			}
 		}
 		st = append(st, PidStatus{BGT: fb, SGT: fs, PBG: pb, PSG: ps, Eq: r.Eq, Micap: r.Micap, Loc: r.Loc, Sec: r.Sec, BG: r.BG, SG: r.SG, MoveIn: r.MoveIn, Single: r.Single, Cad0: r.Cad0, Cad1: r.Cad1, Done: d})
@@ -457,6 +543,18 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 		st = keepSt
 	}
 	for i := range st {
+		for _, bs := range []string{"BG", "SG"} {
+			v0, v1, v2, job := p.pidLevels(st[i].Eq, bs)
+			f := &PidFlag{V0: v0, V1: v1, V2: v2, Job: job, Layout: v0}
+			if t := p.Pid[st[i].Eq+"|"+bs]; t != nil {
+				f.Person, f.Layout = t.Person, t.LayoutOK || t.Single == "V" || v0
+			}
+			if bs == "BG" {
+				st[i].BGT = f
+			} else {
+				st[i].SGT = f
+			}
+		}
 		if v, ok := p.PidPts[st[i].Eq+"|BG"]; ok {
 			st[i].BG = v
 		}
@@ -488,6 +586,7 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 }
 
 func pidOp(o op) error {
+	proj.pidMigrate()
 	if proj.Pid == nil {
 		proj.Pid = map[string]*PidTask{}
 	}
@@ -542,6 +641,38 @@ func pidOp(o op) error {
 		if !on {
 			t.Manual = false
 		}
+	case "pidJob": // 狀態頁按鈕：v0r（V0 改圖）／v1（改圖轉 V1）／v2（轉 V2）→ 字卡回到排程最上面
+		if o.Type != "v0r" && o.Type != "v1" && o.Type != "v2" {
+			return fmt.Errorf("不認得的動作")
+		}
+		eq, bs, _ := strings.Cut(o.Key, "|")
+		t := proj.pidEnsure(eq, bs)
+		if t.Job == "v0" && t.stepsDone() {
+			t.Dn0 = true
+		}
+		if t.Job == "v0" {
+			t.LayoutOK, t.DrawOK, t.Manual = false, false, false
+		}
+		if o.Type == "v0r" {
+			t.Dn0 = false
+		}
+		t.Job = o.Type
+		proj.PidTopSeq++
+		t.Top = proj.PidTopSeq
+	case "pidJobDone": // 改圖／轉版的字卡按完成：從排程刪除，回到狀態頁打勾
+		t := proj.Pid[o.Key]
+		if t == nil || t.Job == "" || t.Job == "v0" {
+			return fmt.Errorf("這筆沒有待完成的改圖／轉版")
+		}
+		switch t.Job {
+		case "v0r":
+			t.Dn0 = true
+		case "v1":
+			t.Dn0, t.Dn1 = true, true
+		case "v2":
+			t.Dn0, t.Dn1, t.Dn2 = true, true, true
+		}
+		t.Job, t.Top = "", 0
 	case "pidDone":
 		t := proj.Pid[o.Key]
 		if t == nil {
