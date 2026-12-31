@@ -254,6 +254,7 @@ func save() error {
 	if savePath == "" || proj == nil {
 		return nil
 	}
+	proj.fixPoolZones()
 	proj.syncLockNotices()
 	proj.syncSupport()
 	if verGreater(schemaMin, proj.MinApp) {

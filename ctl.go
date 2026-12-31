@@ -609,7 +609,7 @@ func isDollEq(eq string) bool {
 	return strings.HasPrefix(strings.ToUpper(strings.TrimSpace(eq)), "SN2PL")
 }
 
-// fixPoolZones 未分配區裡，區域放錯的機台（依機台碼第 6 碼）移到正確的區域
+// fixPoolZones 區域放錯的機台（依機台碼第 6 碼）移到正確區域的未分配（支援中的人除外）
 func (p *Project) fixPoolZones() {
 	type mv struct {
 		from    *Block
@@ -617,7 +617,7 @@ func (p *Project) fixPoolZones() {
 	}
 	var list []mv
 	for _, b := range p.Blocks {
-		if b.Name != "" {
+		if b.Home != "" { // 支援中的人，在別的區域是刻意的
 			continue
 		}
 		for _, k := range b.Order {
