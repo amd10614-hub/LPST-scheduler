@@ -976,7 +976,7 @@ function openSettings(){
   el('c_ok').onclick=()=>{
     const lines=id=>el(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
     const table=lines('c_tab').map(l=>{const p=l.split(',').map(Number);return {min:p[0],bg:p[1],sg:p[2]}}).filter(b=>!isNaN(b.min)&&!isNaN(b.bg)&&!isNaN(b.sg)).sort((a,b)=>a.min-b.min);
-    const config={pidBands:S.config.pidBands,pidDays:S.config.pidDays,startDate:el('c_start').value,turnDays:parseInt(el('c_turn').value)||14,holidays:lines('c_hol'),table,fsrList:lines('c_fsr'),oldList:lines('c_old'),oldColorList:lines('c_oc'),newbie:lines('c_nb').map(l=>{const p=l.split(',').map(Number);return {months:p[0],max:p[1]}}).filter(t=>t.months>0&&t.max>0).sort((a,b)=>a.months-b.months)};
+    const config={pidBands:S.config.pidBands,pidDays:S.config.pidDays,pidV2From:S.config.pidV2From,startDate:el('c_start').value,turnDays:parseInt(el('c_turn').value)||14,holidays:lines('c_hol'),table,fsrList:lines('c_fsr'),oldList:lines('c_old'),oldColorList:lines('c_oc'),newbie:lines('c_nb').map(l=>{const p=l.split(',').map(Number);return {months:p[0],max:p[1]}}).filter(t=>t.months>0&&t.max>0).sort((a,b)=>a.months-b.months)};
     el('dlg').close(); api({op:'config',config});
   };
 }

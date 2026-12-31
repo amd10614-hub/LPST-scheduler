@@ -22,9 +22,10 @@ type Config struct {
 	OldList      []string  `json:"oldList"`
 	OldColorList []string  `json:"oldColorList"`
 	TurnDays     int       `json:"turnDays"`
-	PidBands     []PidBand `json:"pidBands"` // P&ID：點數 → Move In 前幾天要完成
-	PidDays      int       `json:"pidDays"`  // P&ID：每筆工作占幾個工作天（預設 1）
-	Newbie       []Band2   `json:"newbie"`   // 新人派工上限：到職未滿 Months 個月 → 單台上限 Max 點
+	PidBands     []PidBand `json:"pidBands"`  // P&ID：點數 → Move In 前幾天要完成
+	PidV2From    string    `json:"pidV2From"` // 待轉 V2 只顯示 Move In 在這天以後的機台（預設 2026-12-01）
+	PidDays      int       `json:"pidDays"`   // P&ID：每筆工作占幾個工作天（預設 1）
+	Newbie       []Band2   `json:"newbie"`    // 新人派工上限：到職未滿 Months 個月 → 單台上限 Max 點
 }
 
 type Band2 struct {

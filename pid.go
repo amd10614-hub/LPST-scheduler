@@ -151,12 +151,12 @@ func (p *Project) importDispatch(path string) (*dispResult, error) {
 		}
 		disp[eq] = &PidDisp{Kind: get(r, cK), Sec: sec, Eq: eq, Gas: strings.ToUpper(get(r, cG)), MoveIn: mi, Phk: ph, Vendor: get(r, cV), Loc: get(r, cLoc) + "-" + cleanNum(get(r, cFl)), St: st}
 	}
-	if rows2, err := f.GetRows("已完工機台"); err == nil { // 切到已完工機台：待轉 V2
+	if rows2, err := f.GetRows("已完工機台", excelize.Options{RawCellValue: true}); err == nil { // 切到已完工機台：待轉 V2
 		h2 := rows2
 		if len(h2) > 2 {
 			h2 = h2[:2]
 		}
-		n2, g2, k2, l2 := col(h2, "機台名稱"), col(h2, "氣體別"), col(h2, "工程類別"), col(h2, "位置")
+		n2, g2, k2, l2, m2 := col(h2, "機台名稱"), col(h2, "氣體別"), col(h2, "工程類別"), col(h2, "位置"), col(h2, "Movein")
 		for i, r := range rows2 {
 			eq := strings.ToUpper(get(r, n2))
 			if i == 0 || eq == "" || eq == "機台名稱" || disp[eq] != nil {
@@ -166,7 +166,7 @@ func (p *Project) importDispatch(path string) (*dispResult, error) {
 			if ps := strings.ToUpper(get(r, l2)); strings.HasPrefix(ps, "A1") || strings.HasPrefix(ps, "A2") {
 				sec2 = "A12"
 			}
-			disp[eq] = &PidDisp{Kind: get(r, k2), Sec: sec2, Eq: eq, Gas: strings.ToUpper(get(r, g2)), St: "v2"}
+			disp[eq] = &PidDisp{Kind: get(r, k2), Sec: sec2, Eq: eq, Gas: strings.ToUpper(get(r, g2)), MoveIn: serialDate(get(r, m2)), St: "v2"}
 			res.V2++
 		}
 	}
@@ -416,11 +416,28 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 		sort.Strings(pn)
 		st = append(st, PidStatus{Person: strings.Join(pn, " "), Eq: r.Eq, Micap: r.Micap, Loc: r.Loc, Sec: r.Sec, BG: r.BG, SG: r.SG, MoveIn: r.MoveIn, Single: r.Single, Cad0: r.Cad0, Cad1: r.Cad1, Done: d})
 	}
+	v2from := p.Config.PidV2From
+	if v2from == "" {
+		v2from = "2026-12-01"
+	}
 	for eq, d := range p.PidDisp {
+		if d.St == "v2" && d.MoveIn < v2from { // 待轉 V2 只顯示 12 月以後的機台
+			continue
+		}
 		if _, ok := p.Ctl[eq]; ok {
 			continue
 		}
 		st = append(st, PidStatus{Eq: eq, Loc: d.Loc, Sec: d.Sec, MoveIn: d.MoveIn})
+	}
+	{ // 管控表裡有、但派工表是「待轉 V2」且太早的，也不顯示
+		keepSt := st[:0]
+		for _, x := range st {
+			if d := p.PidDisp[x.Eq]; d != nil && d.St == "v2" && d.MoveIn < v2from {
+				continue
+			}
+			keepSt = append(keepSt, x)
+		}
+		st = keepSt
 	}
 	for i := range st {
 		if v, ok := p.PidPts[st[i].Eq+"|BG"]; ok {
