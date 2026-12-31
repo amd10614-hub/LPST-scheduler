@@ -339,6 +339,18 @@ func (p *Project) pidEnsure(eq, bs string) *PidTask {
 
 // 匯入管控表／派工進度表後：同步 P&ID 工作。
 // 有派工進度表：只有「待繪製 V0」（無底色）的機台要排；沒有就用管控表（單線圖還沒完成、Move In 在 30 天前以內）
+// 工程管控表上這台、這個系統有點數：我們家一定有做（以管控表為主，不管 CAD 表寫已取消或備註切給別家）
+func (p *Project) ctlOurs(eq, bs string) bool {
+	r, ok := p.Ctl[eq]
+	if !ok {
+		return false
+	}
+	if bs == "SG" {
+		return r.SG > 0
+	}
+	return r.BG > 0
+}
+
 func (p *Project) pidIsRemoved(eq string) bool {
 	for _, x := range p.PidRemoved {
 		if x == eq {
@@ -383,7 +395,7 @@ func (p *Project) pidSync0(now time.Time) {
 	}
 	if len(p.PidCad) > 0 {
 		for _, c := range p.PidCad {
-			if c.Status == "已取消" && p.PidBack[c.Eq+"|"+c.BS] { // 確認是我們家做的：當成尚未開始
+			if c.Status == "已取消" && (p.PidBack[c.Eq+"|"+c.BS] || p.ctlOurs(c.Eq, c.BS)) { // 確認是我們家做的：當成尚未開始
 				c.Status = "尚未開始"
 			}
 			if c.Status != "尚未開始" && c.Status != "進行中" {
@@ -720,7 +732,7 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 				f.Task = true
 			}
 			if c := p.PidCad[st[i].Eq+"|"+bs]; c != nil {
-				f.Back = p.PidBack[c.Eq+"|"+c.BS]
+				f.Back = p.PidBack[c.Eq+"|"+c.BS] || p.ctlOurs(c.Eq, c.BS)
 				f.Exists, f.Stat, f.Note, f.Drawer, f.Dis, f.PtsTxt, f.CPts, f.LD, f.DD = true, c.Status, c.Note, c.Drawer, c.Dis, c.PtsTxt, c.Pts, c.Layout, c.Draw
 				f.Layout = f.Layout || c.Layout != ""
 			}

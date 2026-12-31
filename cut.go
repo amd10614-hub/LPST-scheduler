@@ -78,7 +78,7 @@ func (p *Project) cutList() []CutRow {
 		return cs[i].BS < cs[j].BS
 	})
 	for _, c := range cs {
-		if p.PidBack[c.Eq+"|"+c.BS] {
+		if p.PidBack[c.Eq+"|"+c.BS] || p.ctlOurs(c.Eq, c.BS) {
 			continue
 		}
 		src := ""
