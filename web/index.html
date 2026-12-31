@@ -471,6 +471,8 @@ function pidLegend(status){
 function pidToolBar(){ return editMode?`<button class="tool ${markTool==='p:del'?'on':''}" style="background:#fff;color:#C0392B" onclick="markTool='p:del';render()" title="點字卡＝刪除這台機台（切給別家、不是我們做的）。刪除後重新匯入也不會加回來；右鍵取消選擇">🗑 刪除機台</button>
     <button class="tool ${showMarks?'on':''}" style="background:#fff" onclick="toggleMarks()" title="展開／收起：點字卡就改狀態">狀態變更 ${showMarks?'▴':'▾'}</button>${showMarks?`<span class="mk">`+PMARKS.map(([k,n,c])=>`<button class="tool ${markTool===k?'on':''}" style="background:${c}" onclick="markTool='${k}';render()">${n}</button>`).join('')+`</span>`:''}`:'' }
 function unitRemoved(){ const r=(S.removed||[]); return editMode&&r.length?`<div class="hint" style="margin:4px 0;flex-basis:100%">已刪除（切給別家）：${r.map(x=>`${esc(x.eq)} <a href="#" onclick="${x.snap?'':`if(!confirm('這台是舊版刪除的、沒有備份。還原後要重新匯入管控表或「＋ 新增機台」才會出現，要繼續嗎？'))return false;`}api({op:'restoreRemoved',name:'${esc(x.eq)}'});return false">還原</a>`).join('　')}</div>`:'' }
+function pidStale(){ const o={}; ((S.pid&&S.pid.list)||[]).forEach(t=>{ if(!t.done&&t.deadline&&dayDiff(t.deadline,today())>120) o[t.eq]=1 }); return Object.keys(o) }
+function pidFixYear(eqs){ const y=new Date().getFullYear()+1; if(confirm('把這些機台的 Move In 改成 '+y+' 年？\n\n'+eqs.join('、')+'\n\n（只改年份，月日不變；之後重新匯入也沿用。刪錯可按「恢復上一動」）')) api({op:'pidMoveYear',key:eqs.join(','),text:String(y)}) }
 let cutQ='';
 function cutBackPid(eq,bs){ if(!bs){api({op:'pidRestore',name:eq});return} if(confirm(eq+' '+bs+' 確認還是我們家做的？\n會回到 P&ID 排程與狀態，並從「切給別家」清單移除。')) api({op:'pidBack',key:eq+'|'+bs}) }
 function cutBackUnit(eq,micap,area){ tab=area&&area.startsWith('A3')?'A3':'A12'; render(); editUnit(null,null,{eq,micap}) }
@@ -772,7 +774,7 @@ function pidCardHtml(t){
   const rows=t.dis?`${t.bs} 拆機（不派給 BG／SG）`:`${t.bs} ${fmt(t.pts)} 點${t.ptsTxt&&!t.dis?'（'+esc(t.ptsTxt)+'）':''}`;
   const chips=[late?'<span class="chip" style="background:#C0392B;color:#fff;border-color:#C0392B">遲交</span>':'',t.job&&t.job!=='v0'?`<span class="chip" style="background:#fff;border-color:#B4410A">${({v0r:'V0改圖',v1:'改圖轉V1',v2:'轉V2'})[t.job]}</span>`:t.done?'<span class="chip o" style="background:#e6f5f1;border-color:#17806F">排點＋單線圖完成</span>':[t.layoutOk?'<span class="chip o" style="background:#e6f5f1;border-color:#17806F">排點完成</span>':'',t.drawOk?'<span class="chip o" style="background:#e6f5f1;border-color:#17806F">單線圖完成</span>':''].join('')].join('');
   const oldY=t.deadline&&!t.done&&dayDiff(t.deadline,today())>120;
-  const dl=t.deadline?`期限 ${oldY?t.deadline.replace(/-/g,'/'):md(t.deadline)}${t.moveIn?`（前${t.lead}天）`:'（預計繳交日）'}${oldY?' <b style="color:#C0392B" title="期限比今天早超過 4 個月，可能是來源表的 Move In 年份打錯（例如該是明年）。請到管控表修正後重新匯入">⚠ 年份？</b>':''}`:'<span class="hint">沒有 Move In 日期</span>';
+  const dl=t.deadline?`期限 ${oldY?t.deadline.replace(/-/g,'/'):md(t.deadline)}${t.moveIn?`（前${t.lead}天）`:'（預計繳交日）'}${oldY?(editMode?` <button style="color:#C0392B;padding:0 6px" onclick="pidFixYear(['${esc(t.eq)}'])" title="期限比今天早超過 4 個月，可能是 Move In 年份打錯。點一下把這台改成明年（重新匯入也沿用）">⚠ 改成 ${new Date().getFullYear()+1}</button>`:' <b style="color:#C0392B" title="期限比今天早超過 4 個月，可能是 Move In 年份打錯。編輯模式可以一鍵改成明年">⚠ 年份？</b>'):''}`:'<span class="hint">沒有 Move In 日期</span>';
   const fl=eqZone(t.eq,t).fl||floorOf(t.loc);
   const jbg=({v0r:'#FFF8C9',v1:'#DDF3DF',v2:'#FFD6A5'})[t.job]||'';
   return `<div class="card" ${jbg?`style="background:${jbg}"`:''} draggable="${editMode&&!t.locked?'true':'false'}" data-key="${esc(t.key)}" ondragstart="dStart(event)" ondragend="dEnd(event)">
@@ -810,7 +812,7 @@ function renderPid(){
   const sw=`<button class="tool ${pidV==='cols'?'on':''}" style="background:#fff" onclick="pidV='cols';render()">人員欄位</button><button class="tool ${pidV==='list'?'on':''}" style="background:#fff" onclick="pidV='list';render()">期限清單（BG／SG 分列）</button>`;
   if(!keep) el('tools').innerHTML=(editMode?`<button onclick="api({op:'undo'})" ${S.undo?'':'disabled'} title="恢復上一個動作">↶ 恢復上一動</button>`:'')+sw+pidToolBar()+
    `<input id="pq" type="search" style="padding:5px 8px;border:1px solid #bbb;border-radius:6px;width:200px" placeholder="篩選：機台碼或 Micap" value="${esc(pidQ)}" oninput="pidQ=this.value;renderPid()">${pidSecBtns()}
-   ${pidRemoved()}
+   ${editMode&&pidStale().length?`<button style="color:#C0392B" onclick="pidFixYear(pidStale())" title="期限比今天早超過 4 個月的機台，Move In 年份改成明年">⚠ 年份修正（${pidStale().length}台）</button>`:''}${pidRemoved()}
    <span class="sp"></span>${pidV==='cols'?zoomCtl():''}
 `;
   if(pidV==='list'){

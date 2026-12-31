@@ -154,6 +154,7 @@ type Project struct {
 	PidRemoved   []string               `json:"pidRemoved"` // P&ID 刪除的機台（切給別家）：重新匯入也不會加回來
 	PidScope     map[string]string      `json:"pidScope"`   // P&ID 人員畫圖的範圍：A12／A3（空白＝全部區域）
 	PidBack      map[string]bool        `json:"pidBack"`    // 已取消／備註切給別家，但確認還是我們家做的（機台碼|BG／SG）
+	PidMoveIn    map[string]string      `json:"pidMoveIn"`  // 手動修正的 Move In（機台碼→日期），重新匯入也沿用
 	PidStop      map[string]bool        `json:"pidStop"`    // P&ID 停止排程的人員
 	PidTopSeq    int                    `json:"pidTopSeq"`
 	PidCad       map[string]*PidCad     `json:"pidCad"`       // CAD 管控表（單線、V0、V1）匯入的每列資料

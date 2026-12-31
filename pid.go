@@ -389,6 +389,9 @@ func (p *Project) pidSync0(now time.Time) {
 		if t.Ver < 2 {
 			t.Ver, t.Job = 2, "v0"
 		}
+		if v := p.PidMoveIn[eq]; v != "" {
+			mi = v
+		}
 		t.Micap, t.Loc, t.Sec, t.Pts, t.MoveIn = r.Micap, r.Loc, r.Sec, pts, mi
 		t.Single, t.Cad0, t.Cad1 = r.Single, r.Cad0, r.Cad1
 		_ = hasCtl
@@ -753,6 +756,9 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 		}
 		if d := p.PidDisp[st[i].Eq]; d != nil {
 			st[i].St, st[i].Vendor, st[i].Phk, st[i].Kind, st[i].Gas = d.St, d.Vendor, d.Phk, d.Kind, d.Gas
+			if v := p.PidMoveIn[st[i].Eq]; v != "" {
+				st[i].MoveIn = v
+			}
 			if st[i].Sec == "" {
 				st[i].Sec = d.Sec
 			}
@@ -887,6 +893,33 @@ func pidOp(o op) error {
 			}
 		}
 		proj.PidRemoved = n
+		proj.pidSync(time.Now())
+	case "pidMoveYear": // Key＝機台碼（可多台用逗號分隔）、Text＝年份：把 Move In 的年份改掉（來源表年份打錯時用），重新匯入也沿用
+		yr, err := strconv.Atoi(o.Text)
+		if err != nil || yr < 2000 || yr > 2100 {
+			return fmt.Errorf("年份不正確")
+		}
+		if proj.PidMoveIn == nil {
+			proj.PidMoveIn = map[string]string{}
+		}
+		for _, eq := range strings.Split(o.Key, ",") {
+			eq = strings.TrimSpace(eq)
+			cur := ""
+			for _, t := range proj.Pid {
+				if t.Eq == eq && t.MoveIn != "" {
+					cur = t.MoveIn
+				}
+			}
+			if d, e := time.Parse(dfmt, cur); e == nil {
+				nv := time.Date(yr, d.Month(), d.Day(), 0, 0, 0, 0, time.UTC).Format(dfmt)
+				proj.PidMoveIn[eq] = nv
+				for _, t := range proj.Pid {
+					if t.Eq == eq {
+						t.MoveIn = nv
+					}
+				}
+			}
+		}
 		proj.pidSync(time.Now())
 	case "pidPts": // 手動改點數：Key＝機台碼、Name＝BG／SG、Text＝點數（空白＝改回管控表的值）
 		if o.Name != "BG" && o.Name != "SG" {
