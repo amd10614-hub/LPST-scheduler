@@ -749,7 +749,7 @@ function renderPid(){
   if(!keep) el('tools').innerHTML=(editMode?`<button onclick="api({op:'undo'})" ${S.undo?'':'disabled'} title="恢復上一個動作">↶ 恢復上一動</button>`:'')+sw+
    `<input id="pq" type="search" style="padding:5px 8px;border:1px solid #bbb;border-radius:6px;width:200px" placeholder="篩選：機台碼或 Micap" value="${esc(pidQ)}" oninput="pidQ=this.value;renderPid()">
    <span class="sp"></span>${pidV==='cols'?zoomCtl():''}
-   <span class="hint">${S.mode}｜緊急 <b style="color:#C0392B">${P.urgent}</b> 筆｜${P.bands.map(b=>b.min+'點+→前'+b.days+'天').join('、')}｜每筆 ${P.per} 個工作天，待繪製 V0 草圖才排；${editMode?'拖曳字卡＝換人':'完成＝單線圖 V 或手動'}</span>`;
+`;
   if(pidV==='list'){
     const rows=P.list.filter(pidMatch).filter(t=>pidF==='all'||(pidF==='todo'?!t.done:t.done));
     el('main').innerHTML=`<div class="page"><div style="margin-bottom:8px">${[['todo','未完成'],['done','已完成'],['all','全部']].map(([k,n])=>`<button class="tool ${pidF===k?'on':''}" style="background:#fff" onclick="pidF='${k}';renderPid()">${n}</button>`).join(' ')}</div>
