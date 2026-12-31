@@ -325,6 +325,7 @@ type blockView struct {
 	Away   string     `json:"away"` // 他正在別區支援中（這裡暫停排程）：別區代號
 	Home   string     `json:"home"`
 	Joined string     `json:"joined"`
+	Stop   bool       `json:"stop"`
 	Limit  float64    `json:"limit"`
 	Month  int        `json:"month"`
 	Sec    string     `json:"sec"`
@@ -360,7 +361,7 @@ func buildState() map[string]interface{} {
 				away = x.Sec
 			}
 		}
-		v := blockView{Away: away, Home: b.Home, Sec: b.Sec, Name: b.Name, Start: b.Start, Joined: b.Joined, Units: []unitView{}}
+		v := blockView{Away: away, Home: b.Home, Sec: b.Sec, Name: b.Name, Start: b.Start, Joined: b.Joined, Stop: b.Stop, Units: []unitView{}}
 		v.Limit, v.Month = proj.Config.newbieMax(b.Joined, time.Now())
 		v.N, v.Gen, v.Fsr, v.Old = proj.blockStats(b)
 		for _, k := range b.Order {
@@ -451,6 +452,9 @@ func mdStr(s string) string {
 }
 
 func autoSort(p *Project, b *Block) {
+	if b.Stop {
+		return
+	}
 	// 已鎖定的機台留在原本的位置，其餘機台在剩下的位置裡依規則排序
 	var free []string
 	for _, k := range b.Order {
@@ -732,6 +736,12 @@ func apply(o op) error {
 			return fmt.Errorf("只有已分配給人員的機台可以鎖定")
 		}
 		setLock(proj, proj.schedule(), u, o.Joined == "on" || (o.Joined != "off" && !u.Locked))
+	case "stopBlock": // 停止／恢復這個人該區的排程（Joined＝on／off）
+		b := proj.findBlock(o.Sec, o.Name)
+		if b == nil || b.Name == "" {
+			return fmt.Errorf("找不到這個人")
+		}
+		b.Stop = o.Joined == "on"
 	case "lockBlock": // 整個人的排程一起鎖定／解除
 		b := proj.findBlock(o.Sec, o.Name)
 		if b == nil || b.Name == "" {
@@ -893,7 +903,7 @@ func apply(o op) error {
 		if b != nil {
 			b.Joined = o.Joined
 		}
-	case "pidAssign", "pidJob", "pidJobDone", "pidStep", "pidSetKind", "pidDrawer", "pidLock", "pidLockCol", "pidPts", "pidDone", "pidAddPerson", "pidDelPerson", "pidAuto":
+	case "pidAssign", "pidJob", "pidJobDone", "pidStep", "pidSetKind", "pidDrawer", "pidLock", "pidLockCol", "pidStop", "pidPts", "pidDone", "pidAddPerson", "pidDelPerson", "pidAuto":
 		return pidOp(o)
 	case "remove":
 		if u := proj.Units[o.Key]; u != nil && u.Eq != "" {
@@ -1682,7 +1692,7 @@ func assignPool(sec string, wip bool) {
 	for _, k := range keys {
 		best, bestEnd := (*Block)(nil), "9999"
 		for _, b := range proj.Blocks {
-			if b.Sec != sec || b.Name == "" || isExamPerson(b.Name) || proj.supportAway(b) != "" || proj.limitErr(b, proj.Units[k]) != "" {
+			if b.Sec != sec || b.Name == "" || b.Stop || isExamPerson(b.Name) || proj.supportAway(b) != "" || proj.limitErr(b, proj.Units[k]) != "" {
 				continue
 			}
 			place(b, k)

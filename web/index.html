@@ -473,6 +473,7 @@ function colHtml(b){
   return `<div class="col ${isPool?'pool':''}" data-id="${esc(b.sec+'|'+b.name)}">
     <div class="hd"><h3>${isPool?'未分配':esc(b.name)}</h3>
     ${isPool?'':`
+    ${editMode?`<button class="${b.stop?'pri':''}" onclick="api({op:'stopBlock',sec:'${b.sec}',name:'${esc(b.name)}',joined:'${b.stop?'off':'on'}'})" title="${b.stop?'已停止：自動分配、預排、自動排序都不會動他。點一下恢復':'停止這個人該區的排程：自動分配、預排、自動排序都不會動他'}">${b.stop?'▶ 恢復排程':'⏸ 停止排程'}</button>`:b.stop?'<span class="chip w">已停止排程</span>':''}
     <button onclick="api({op:'autosort',sec:'${b.sec}',name:'${esc(b.name)}'})">自動排序</button>
     <button class="xbtn lk" onclick="api({op:'lockBlock',sec:'${b.sec}',name:'${esc(b.name)}',joined:'${b.units.length&&b.units.every(x=>x.locked)?'off':'on'}'})" title="${b.units.length&&b.units.every(x=>x.locked)?'解除整個排程的鎖定':'鎖定整個排程（自動排序不會動）'}" style="margin-left:auto;font-size:15px">${lockSvg(b.units.length&&b.units.every(x=>x.locked)?LOCKY:'#C3C7D0',18,!(b.units.length&&b.units.every(x=>x.locked)))}</button><button class="xbtn" style="margin-left:0" onclick="delPerson('${b.sec}','${esc(b.name)}')" title="刪除 ${esc(b.name)}">✕</button>`}
     </div>
@@ -747,9 +748,10 @@ function pidCardHtml(t){
    </div></div></div>`;
 }
 function pidColHtml(name,tasks,pool,kind){
+  const stop=!pool&&!!((S.pid.people.find(p=>p.name===name)||{}).stop);
   const t=tasks.filter(pidMatch), open=t.filter(x=>!x.done), urg=open.filter(x=>x.urgent).length;
   const last=[...t].reverse().find(x=>!x.done&&x.end);
-  return `<div class="col ${pool?'pool':''}" data-id="pid|${esc(pool?'':name)}"><div class="hd"><h3>${pool?'未分配':esc(name)}</h3>${pool?'':editMode?`<select style="margin-left:8px" onchange="api({op:'pidSetKind',name:'${esc(name)}',type:this.value})" title="這個人負責 BG 還是 SG"><option value="" ${kind?'':'selected'}>BG／SG 都可</option><option value="BG" ${kind==='BG'?'selected':''}>BG</option><option value="SG" ${kind==='SG'?'selected':''}>SG</option><option value="拆機" ${kind==='拆機'?'selected':''}>拆機</option></select>`:kind?`<span class="chip ${kind==='BG'?'s':'f'}" style="margin-left:8px">${kind}</span>`:''}${!pool&&editMode?(()=>{const al=open.length&&open.every(x=>x.locked);return `<button class="xbtn lk" style="margin-left:auto;font-size:15px" onclick="api({op:'pidLockCol',name:'${esc(name)}',text:'${al?'off':'on'}'})" title="${al?'解除整欄鎖定':'鎖定整欄（重新匯入、自動分配都不會動）'}">${lockSvg(al?LOCKY:'#C3C7D0',18,!al)}</button>`})():''}${!pool&&editMode?`<button class="xbtn" style="margin-left:4px" onclick="pidDelP('${esc(name)}')" title="刪除 ${esc(name)}">✕</button>`:''}</div>
+  return `<div class="col ${pool?'pool':''}" data-id="pid|${esc(pool?'':name)}"><div class="hd"><h3>${pool?'未分配':esc(name)}</h3>${pool?'':editMode?`<select style="margin-left:8px" onchange="api({op:'pidSetKind',name:'${esc(name)}',type:this.value})" title="這個人負責 BG 還是 SG"><option value="" ${kind?'':'selected'}>BG／SG 都可</option><option value="BG" ${kind==='BG'?'selected':''}>BG</option><option value="SG" ${kind==='SG'?'selected':''}>SG</option><option value="拆機" ${kind==='拆機'?'selected':''}>拆機</option></select>`:kind?`<span class="chip ${kind==='BG'?'s':'f'}" style="margin-left:8px">${kind}</span>`:''}${!pool&&editMode?`<button style="margin-left:8px;${stop?'background:#B4410A;color:#fff':''}" onclick="api({op:'pidStop',name:'${esc(name)}',text:'${stop?'off':'on'}'})" title="${stop?'已停止：自動分配不會再給他。點一下恢復':'停止這個人的排程：自動分配不會再給他'}">${stop?'▶ 恢復排程':'⏸ 停止排程'}</button>`:!pool&&stop?'<span class="chip w" style="margin-left:8px">已停止排程</span>':''}${!pool&&editMode?(()=>{const al=open.length&&open.every(x=>x.locked);return `<button class="xbtn lk" style="margin-left:auto;font-size:15px" onclick="api({op:'pidLockCol',name:'${esc(name)}',text:'${al?'off':'on'}'})" title="${al?'解除整欄鎖定':'鎖定整欄（重新匯入、自動分配都不會動）'}">${lockSvg(al?LOCKY:'#C3C7D0',18,!al)}</button>`})():''}${!pool&&editMode?`<button class="xbtn" style="margin-left:4px" onclick="pidDelP('${esc(name)}')" title="刪除 ${esc(name)}">✕</button>`:''}</div>
    <div class="sub">${open.length} 筆未完成${urg?`｜<b style="color:#C0392B">緊急 ${urg}</b>`:''}${pool?'':`｜預完日：<b>${last?md(last.end):'—'}</b>`}</div>
    ${t.map(pidCardHtml).join('')||'<div class="hint" style="padding:10px">（沒有工作）</div>'}</div>`;
 }
@@ -1124,6 +1126,21 @@ function buildDeck(){
     if(done.length) slides.push(...tableSlides({title:'未分配｜'+SECN[sec],tag:'待派工人員認領（已完工）',tagColor:'#17806F',meta:'共 '+done.length+' 台，可用「自動分配」或拖給人員',cols,rows:done.map(prow)}));
     if(wip.length) slides.push(...tableSlides({title:'未分配｜'+SECN[sec],tag:'未完工，視情況需先行竣工（重要不急迫）',tagColor:'#8A3200',meta:'共 '+wip.length+' 台，施工完成前鎖定',cols,rows:wip.map(prow)}));
   });
+  // P&ID（單線圖）
+  {
+    const P=S.pid; const pcols=[['順序',.45,'c'],['機台EQ',1.55,'l'],['Micap',1.05,'c'],['區域',.8,'c'],['樓層',.65,'c'],['BG／SG 點數',1.25,'l'],['Move In',.9,'c'],['期限',.9,'c'],['排點',.8,'c'],['單線圖',.8,'c'],['繪製期間',1.3,'c'],['備註',2.0,'l']];
+    const prow=(t,i,pool)=>{const z=eqZone(t.eq,t); const jb=({v0r:'#FFF8C9',v1:'#DDF3DF',v2:'#FFD6A5'})[t.job]||'#FFFFFF'; const jl=({v0r:'V0改圖',v1:'改圖轉V1',v2:'轉V2'})[t.job]||'';
+      return {fill:jb,cells:[cell(i+1),cell(t.eq,{bold:true}),cell(t.micap||''),cell(z.area||''),cell(z.fl||floorOf(t.loc)),cell(t.dis?t.bs+' 拆機':t.bs+' '+fmt(t.pts)+(t.ptsTxt?'（'+t.ptsTxt+'）':'')),cell(t.moveIn?md(t.moveIn):''),
+       cell(t.deadline?md(t.deadline):'',{bold:true,fill:t.urgent?'#FFFF00':null}),cell(t.layoutOk?'完成':'—',{color:t.layoutOk?'#1E7B34':null}),cell(t.drawOk?'完成':'—',{color:t.drawOk?'#1E7B34':null}),
+       cell(pool?'未排入':(t.start?md(t.start)+'～'+md(t.end):'')),cell(clip((jl?jl+'　':'')+(t.urgent?'緊急　':'')+(t.note||''),24),{size:9})]}};
+    const stat=P.people.reduce((a,p)=>a+p.tasks.filter(t=>!t.done).length,0)+P.pool.filter(t=>!t.done).length;
+    if(stat){
+      P.people.forEach(p=>{const L=p.tasks.filter(t=>!t.done); if(!L.length) return;
+        slides.push(...tableSlides({title:'P&ID（單線圖）｜'+p.name,tag:(p.kind||'BG／SG 都可')+(p.stop?'｜已停止排程':''),tagColor:'#2F5D9E',meta:'P&ID 排程｜共 '+L.length+' 筆未完成｜緊急 '+L.filter(t=>t.urgent).length+' 筆｜V0 草圖→V1 施工圖→V2 竣工圖',cols:pcols,rows:L.map((t,i)=>prow(t,i,false))}))});
+      const PL=P.pool.filter(t=>!t.done);
+      if(PL.length) slides.push(...tableSlides({title:'P&ID（單線圖）｜未分配',tag:'待分配人員',tagColor:'#17806F',meta:'共 '+PL.length+' 筆，可用「自動分配未分配機台」或拖給人員',cols:pcols,rows:PL.map((t,i)=>prow(t,i,true))}));
+    }
+  }
   slides.forEach((s,i)=>s.shapes.push({type:'text',x:.45,y:7.1,w:12.4,h:.3,t:`美光竣工圖分配表｜更新 ${dstr}｜${i+1} / ${slides.length}`,size:9,color:'#8A8F9C',align:'r'}));
   return {w:DW,h:DH,slides};
 }

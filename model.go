@@ -118,6 +118,7 @@ type Block struct {
 	Order  []string `json:"order"`
 	Start  string   `json:"start"`
 	Joined string   `json:"joined"` // 新人到職日（空白＝非新人）
+	Stop   bool     `json:"stop"`   // 停止這個人該區的排程：自動分配、預排、自動排序都不會動他
 	Home   string   `json:"home"`   // 支援中：原本所屬區域（空白＝不是支援）。這區沒有晚交時，自動併回原區域並刪除這個欄位
 }
 
@@ -150,6 +151,7 @@ type Project struct {
 	PidDisp   map[string]*PidDisp `json:"pidDisp"`   // 派工進度表匯入的機台狀態
 	PidPts    map[string]float64  `json:"pidPts"`    // 手動指定的點數（key＝EQ|BG／SG）
 	PidDrawer map[string]string   `json:"pidDrawer"` // 狀態頁手選的繪製者：機台碼|BG／SG → 人名
+	PidStop   map[string]bool     `json:"pidStop"`   // P&ID 停止排程的人員
 	PidTopSeq int                 `json:"pidTopSeq"`
 	PidCad    map[string]*PidCad  `json:"pidCad"`    // CAD 管控表（單線、V0、V1）匯入的每列資料
 	PidKind   map[string]string   `json:"pidKind"`   // P&ID 人員負責類別：BG／SG（空白＝都可以）

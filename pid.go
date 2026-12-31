@@ -442,6 +442,7 @@ type PidTaskView struct {
 
 type PidPerson struct {
 	Name  string        `json:"name"`
+	Stop  bool          `json:"stop"`
 	Kind  string        `json:"kind"`
 	Tasks []PidTaskView `json:"tasks"`
 }
@@ -544,7 +545,7 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 	idx := map[string]int{}
 	for _, n := range p.PidPeople {
 		idx[n] = len(people)
-		people = append(people, PidPerson{Name: n, Kind: p.PidKind[n], Tasks: []PidTaskView{}})
+		people = append(people, PidPerson{Name: n, Stop: p.PidStop[n], Kind: p.PidKind[n], Tasks: []PidTaskView{}})
 	}
 	cur := map[string]time.Time{}
 	pool := []PidTaskView{}
@@ -759,6 +760,15 @@ func pidOp(o op) error {
 				t.Locked = o.Text == "on"
 			}
 		}
+	case "pidStop": // Name＝人員、Text＝on／off：停止他的排程（自動分配不會再給他、不會動他現有的）
+		if proj.PidStop == nil {
+			proj.PidStop = map[string]bool{}
+		}
+		if o.Text == "on" {
+			proj.PidStop[o.Name] = true
+		} else {
+			delete(proj.PidStop, o.Name)
+		}
 	case "pidPts": // 手動改點數：Key＝機台碼、Name＝BG／SG、Text＝點數（空白＝改回管控表的值）
 		if o.Name != "BG" && o.Name != "SG" {
 			return fmt.Errorf("請指定 BG 或 SG")
@@ -915,7 +925,7 @@ func pidOp(o op) error {
 			}
 			best := ""
 			for _, n := range proj.PidPeople {
-				if !pidKindOK(proj.PidKind[n], t) {
+				if proj.PidStop[n] || !pidKindOK(proj.PidKind[n], t) {
 					continue
 				}
 				if best == "" || cur[n].Before(cur[best]) {
