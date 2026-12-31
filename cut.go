@@ -78,6 +78,9 @@ func (p *Project) cutList() []CutRow {
 		return cs[i].BS < cs[j].BS
 	})
 	for _, c := range cs {
+		if p.PidBack[c.Eq+"|"+c.BS] {
+			continue
+		}
 		src := ""
 		if c.Status == "已取消" {
 			src = "CAD 管控表：已取消"

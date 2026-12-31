@@ -383,6 +383,9 @@ func (p *Project) pidSync0(now time.Time) {
 	}
 	if len(p.PidCad) > 0 {
 		for _, c := range p.PidCad {
+			if c.Status == "已取消" && p.PidBack[c.Eq+"|"+c.BS] { // 確認是我們家做的：當成尚未開始
+				c.Status = "尚未開始"
+			}
 			if c.Status != "尚未開始" && c.Status != "進行中" {
 				continue
 			}
@@ -508,6 +511,7 @@ type PidPerson struct {
 }
 
 type PidFlag struct {
+	Back   bool    `json:"back"` // 已確認是我們家做的（不是切給別家）
 	Task   bool    `json:"task"` // 排程裡有這筆工作
 	Person string  `json:"person"`
 	Layout bool    `json:"layout"`
@@ -716,6 +720,7 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 				f.Task = true
 			}
 			if c := p.PidCad[st[i].Eq+"|"+bs]; c != nil {
+				f.Back = p.PidBack[c.Eq+"|"+c.BS]
 				f.Exists, f.Stat, f.Note, f.Drawer, f.Dis, f.PtsTxt, f.CPts, f.LD, f.DD = true, c.Status, c.Note, c.Drawer, c.Dis, c.PtsTxt, c.Pts, c.Layout, c.Draw
 				f.Layout = f.Layout || c.Layout != ""
 			}
@@ -852,6 +857,20 @@ func pidOp(o op) error {
 		n := proj.PidRemoved[:0]
 		for _, x := range proj.PidRemoved {
 			if x != o.Name {
+				n = append(n, x)
+			}
+		}
+		proj.PidRemoved = n
+		proj.pidSync(time.Now())
+	case "pidBack": // Key＝機台碼|BG／SG：確認還是我們家做的，從「切給別家」清單拿掉、回到 P&ID
+		if proj.PidBack == nil {
+			proj.PidBack = map[string]bool{}
+		}
+		proj.PidBack[o.Key] = o.Text != "off"
+		eq, _, _ := strings.Cut(o.Key, "|")
+		n := proj.PidRemoved[:0]
+		for _, x := range proj.PidRemoved {
+			if x != eq {
 				n = append(n, x)
 			}
 		}
