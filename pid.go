@@ -36,8 +36,9 @@ type PidTask struct {
 	Dn0      bool    `json:"dn0"`
 	Dn1      bool    `json:"dn1"`
 	Dn2      bool    `json:"dn2"`
-	Dis      bool    `json:"dis"` // 拆機：不派給 BG／SG，只給「拆機」人員
-	Due      string  `json:"due"` // CAD 管控表的預計繳交日（沒有 Move In 時當期限）
+	Locked   bool    `json:"locked"` // 鎖定排程：重新匯入、自動分配都不會動它
+	Dis      bool    `json:"dis"`    // 拆機：不派給 BG／SG，只給「拆機」人員
+	Due      string  `json:"due"`    // CAD 管控表的預計繳交日（沒有 Move In 時當期限）
 	Note     string  `json:"note"`
 	Drawer   string  `json:"drawer"`
 	Visit    string  `json:"visit"`
@@ -306,6 +307,9 @@ func (p *Project) pidSync(now time.Time) {
 	up := func(eq, bs string, pts float64, mi string, r CtlRow, hasCtl bool) {
 		key := eq + "|" + bs
 		keep[key] = true
+		if o := p.Pid[key]; o != nil && o.Locked {
+			return
+		}
 		t := p.Pid[key]
 		if t == nil {
 			t = &PidTask{Key: key, Eq: eq, BS: bs}
@@ -417,7 +421,7 @@ func (p *Project) pidSync(now time.Time) {
 		return
 	}
 	for k, t := range p.Pid { // 派工進度表已不是「待繪製」的，第一次繪製的工作移除（改圖／轉版的不動）
-		if !keep[k] && t.Job == "v0" {
+		if !keep[k] && t.Job == "v0" && !t.Locked {
 			delete(p.Pid, k)
 		}
 	}
@@ -649,6 +653,9 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 				f.Exists, f.Stat, f.Note, f.Drawer, f.Dis, f.PtsTxt, f.CPts, f.LD, f.DD = true, c.Status, c.Note, c.Drawer, c.Dis, c.PtsTxt, c.Pts, c.Layout, c.Draw
 				f.Layout = f.Layout || c.Layout != ""
 			}
+			if w := p.PidDrawer[st[i].Eq+"|"+bs]; w != "" {
+				f.Person = w
+			}
 			if bs == "BG" {
 				st[i].BGT = f
 			} else {
@@ -696,6 +703,9 @@ func pidOp(o op) error {
 		if t == nil {
 			return fmt.Errorf("找不到這筆工作")
 		}
+		if t.Locked {
+			return fmt.Errorf("這筆已鎖定，請先解除鎖定")
+		}
 		if o.Name != "" {
 			ok := false
 			for _, n := range proj.PidPeople {
@@ -713,6 +723,42 @@ func pidOp(o op) error {
 			}
 		}
 		t.Person = o.Name
+	case "pidDrawer": // 狀態頁選繪製者：Key＝機台碼|BG／SG、Name＝人名（空白＝清除）
+		if o.Name != "" {
+			ok := false
+			for _, n := range proj.PidPeople {
+				ok = ok || n == o.Name
+			}
+			if !ok {
+				return fmt.Errorf("找不到這個人")
+			}
+		}
+		if t := proj.Pid[o.Key]; t != nil && !t.done() {
+			if o.Name != "" {
+				if k := proj.PidKind[o.Name]; !pidKindOK(k, t) {
+					return fmt.Errorf("%s 是 %s 人員，不能分配這筆工作", o.Name, k)
+				}
+			}
+			t.Person = o.Name
+		}
+		if proj.PidDrawer == nil {
+			proj.PidDrawer = map[string]string{}
+		}
+		if o.Name == "" {
+			delete(proj.PidDrawer, o.Key)
+		} else {
+			proj.PidDrawer[o.Key] = o.Name
+		}
+	case "pidLock": // Key＝工作、Text＝on／off
+		if t := proj.Pid[o.Key]; t != nil {
+			t.Locked = o.Text == "on"
+		}
+	case "pidLockCol": // Name＝人員、Text＝on／off：鎖住（或解開）他所有未完成的工作
+		for _, t := range proj.Pid {
+			if t.Person == o.Name && o.Name != "" && !t.done() {
+				t.Locked = o.Text == "on"
+			}
+		}
 	case "pidPts": // 手動改點數：Key＝機台碼、Name＝BG／SG、Text＝點數（空白＝改回管控表的值）
 		if o.Name != "BG" && o.Name != "SG" {
 			return fmt.Errorf("請指定 BG 或 SG")

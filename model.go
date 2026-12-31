@@ -145,10 +145,11 @@ type Project struct {
 	PwdSalt   string              `json:"pwdSalt"`
 	PwdHash   string              `json:"pwdHash"`
 	UpdatedBy string              `json:"updatedBy"`
-	Ctl       map[string]CtlRow   `json:"ctl"`     // 最近一次匯入的管控表內容（新增機台時用來自動帶入資料）
-	Pid       map[string]*PidTask `json:"pid"`     // P&ID 排點＋單線圖工作（key＝EQ|BG 或 EQ|SG）
-	PidDisp   map[string]*PidDisp `json:"pidDisp"` // 派工進度表匯入的機台狀態
-	PidPts    map[string]float64  `json:"pidPts"`  // 手動指定的點數（key＝EQ|BG／SG）
+	Ctl       map[string]CtlRow   `json:"ctl"`       // 最近一次匯入的管控表內容（新增機台時用來自動帶入資料）
+	Pid       map[string]*PidTask `json:"pid"`       // P&ID 排點＋單線圖工作（key＝EQ|BG 或 EQ|SG）
+	PidDisp   map[string]*PidDisp `json:"pidDisp"`   // 派工進度表匯入的機台狀態
+	PidPts    map[string]float64  `json:"pidPts"`    // 手動指定的點數（key＝EQ|BG／SG）
+	PidDrawer map[string]string   `json:"pidDrawer"` // 狀態頁手選的繪製者：機台碼|BG／SG → 人名
 	PidTopSeq int                 `json:"pidTopSeq"`
 	PidCad    map[string]*PidCad  `json:"pidCad"`    // CAD 管控表（單線、V0、V1）匯入的每列資料
 	PidKind   map[string]string   `json:"pidKind"`   // P&ID 人員負責類別：BG／SG（空白＝都可以）
