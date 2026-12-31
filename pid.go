@@ -141,11 +141,6 @@ func (p *Project) importDispatch(path string) (*dispResult, error) {
 			}
 		}
 		ph := serialDate(get(r, cP))
-		if mi != "" && ph != "" && mi < ph { // 表上常把跨年的 Move In 年份打成前一年
-			if t, err := time.Parse(dfmt, mi); err == nil {
-				mi = t.AddDate(1, 0, 0).Format(dfmt)
-			}
-		}
 		disp[eq] = &PidDisp{Eq: eq, Gas: strings.ToUpper(get(r, cG)), MoveIn: mi, Phk: ph, Vendor: get(r, cV), Loc: get(r, cLoc) + "-" + cleanNum(get(r, cFl)), St: st}
 	}
 	if rows2, err := f.GetRows("已完工機台"); err == nil { // 切到已完工機台：待轉 V2
@@ -279,6 +274,7 @@ type PidTaskView struct {
 
 type PidPerson struct {
 	Name  string        `json:"name"`
+	Kind  string        `json:"kind"`
 	Tasks []PidTaskView `json:"tasks"`
 }
 
@@ -296,6 +292,7 @@ type PidStatus struct {
 	St     string  `json:"st"` // 派工進度表狀態：skip／wip／todo／v2（空＝沒在派工表）
 	Vendor string  `json:"vendor"`
 	Phk    string  `json:"phk"`
+	Person string  `json:"person"`
 	Done   bool    `json:"done"` // P&ID 都完成了（單線圖 V／NA，或這台所有工作手動完成）
 }
 
@@ -343,7 +340,7 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 	idx := map[string]int{}
 	for _, n := range p.PidPeople {
 		idx[n] = len(people)
-		people = append(people, PidPerson{Name: n, Tasks: []PidTaskView{}})
+		people = append(people, PidPerson{Name: n, Kind: p.PidKind[n], Tasks: []PidTaskView{}})
 	}
 	cur := map[string]time.Time{}
 	pool := []PidTaskView{}
@@ -391,7 +388,14 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 				}
 			}
 		}
-		st = append(st, PidStatus{Eq: r.Eq, Micap: r.Micap, Loc: r.Loc, Sec: r.Sec, BG: r.BG, SG: r.SG, MoveIn: r.MoveIn, Single: r.Single, Cad0: r.Cad0, Cad1: r.Cad1, Done: d})
+		pn := []string{}
+		for _, t := range byEq[r.Eq] {
+			if t.Person != "" {
+				pn = append(pn, t.Person+"（"+t.BS+"）")
+			}
+		}
+		sort.Strings(pn)
+		st = append(st, PidStatus{Person: strings.Join(pn, " "), Eq: r.Eq, Micap: r.Micap, Loc: r.Loc, Sec: r.Sec, BG: r.BG, SG: r.SG, MoveIn: r.MoveIn, Single: r.Single, Cad0: r.Cad0, Cad1: r.Cad1, Done: d})
 	}
 	for eq, d := range p.PidDisp {
 		if _, ok := p.Ctl[eq]; ok {
@@ -436,6 +440,9 @@ func pidOp(o op) error {
 			if !ok {
 				return fmt.Errorf("找不到這個人")
 			}
+			if k := proj.PidKind[o.Name]; k != "" && k != t.BS {
+				return fmt.Errorf("%s 是 %s 人員，不能分配 %s 的工作", o.Name, k, t.BS)
+			}
 		}
 		t.Person = o.Name
 	case "pidDone":
@@ -455,6 +462,10 @@ func pidOp(o op) error {
 			}
 		}
 		proj.PidPeople = append(proj.PidPeople, n)
+		if proj.PidKind == nil {
+			proj.PidKind = map[string]string{}
+		}
+		proj.PidKind[n] = o.Type
 	case "pidDelPerson":
 		var np []string
 		for _, x := range proj.PidPeople {
@@ -463,6 +474,7 @@ func pidOp(o op) error {
 			}
 		}
 		proj.PidPeople = np
+		delete(proj.PidKind, o.Name)
 		for _, t := range proj.Pid {
 			if t.Person == o.Name {
 				t.Person = ""
@@ -512,9 +524,15 @@ func pidOp(o op) error {
 			}
 			best := ""
 			for _, n := range proj.PidPeople {
+				if k := proj.PidKind[n]; k != "" && k != t.BS {
+					continue
+				}
 				if best == "" || cur[n].Before(cur[best]) {
 					best = n
 				}
+			}
+			if best == "" {
+				continue
 			}
 			t.Person = best
 			cur[best] = addWork(nextWork(cur[best], hol), per, hol).AddDate(0, 0, 1)
