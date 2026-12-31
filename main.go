@@ -248,7 +248,7 @@ func backupDaily() {
 }
 
 // 資料格式需要的最低程式版本；之後若改了舊版看不懂的欄位，就把它調高，較舊的程式會自動變成唯讀並提示更新
-const schemaMin = "1.12"
+const schemaMin = "1.70"
 
 func save() error {
 	if savePath == "" || proj == nil {
@@ -378,7 +378,7 @@ func buildState() map[string]interface{} {
 		bv = append(bv, v)
 	}
 	del := proj.doneViews(time.Now())
-	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "mode": mode, "version": myVersion(), "pathLocked": defaultShared != "", "loadErr": loadErr, "newer": newerTag, "locked": true, "requests": proj.Requests, "notices": proj.Notices}
+	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "mode": mode, "version": myVersion(), "pathLocked": defaultShared != "", "loadErr": loadErr, "newer": newerTag, "locked": true, "requests": proj.Requests, "notices": proj.Notices, "pid": proj.pidView(time.Now())}
 }
 
 type op struct {
@@ -893,6 +893,8 @@ func apply(o op) error {
 		if b != nil {
 			b.Joined = o.Joined
 		}
+	case "pidAssign", "pidDone", "pidAddPerson", "pidDelPerson", "pidAuto":
+		return pidOp(o)
 	case "remove":
 		if u := proj.Units[o.Key]; u != nil && u.Eq != "" {
 			found := false

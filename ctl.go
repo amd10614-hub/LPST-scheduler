@@ -197,6 +197,10 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 			cNote = append(cNote, i)
 		}
 	}
+	cSingle, cCad0, cCad1, cMove := hdr(head, "單線圖", 0), hdr(head, "CAD-V0", 0), hdr(head, "CAD-V1", 0), hdr(head, "MoveIn", 0)
+	if cSingle < 0 || cCad0 < 0 || cCad1 < 0 || cMove < 0 {
+		cSingle, cCad0, cCad1, cMove = 4, 5, 6, 19
+	}
 	cBG := hdr(head, "B/G", 56)
 	cSG := hdr(head, "S/G", 56)
 	if cBG < 0 || cSG < 0 {
@@ -363,7 +367,7 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 			if strings.HasPrefix(cplant, "A1") || strings.HasPrefix(cplant, "A2") {
 				csec = "A12"
 			}
-			p.Ctl[eq] = CtlRow{Eq: eq, Micap: get(r, cMic), Loc: strings.ReplaceAll(cplant, "-", "") + "-" + get(r, cFloor), Turn: ct, BG: cb, SG: cs, Note: note, Sec: csec, Pipe: pp, Test: tp, Done: done}
+			p.Ctl[eq] = CtlRow{Eq: eq, Micap: get(r, cMic), Loc: strings.ReplaceAll(cplant, "-", "") + "-" + get(r, cFloor), Turn: ct, BG: cb, SG: cs, Note: note, Sec: csec, Pipe: pp, Test: tp, Done: done, MoveIn: serialDate(get(r, cMove)), Single: strings.ToUpper(get(r, cSingle)), Cad0: strings.ToUpper(get(r, cCad0)), Cad1: strings.ToUpper(get(r, cCad1))}
 		}
 		if u := byEq[eq]; u != nil && cutoff != "" && u.Turn == "" && !u.Delivered { // 未分配、沒有 Turn Over 的舊機台：依其他日期判斷，太舊就移出
 			if b := p.blockOf(u.Key); b != nil && b.Name == "" {
@@ -455,6 +459,7 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 			res.Wip++
 		}
 	}
+	p.pidSync(time.Now())
 	for b := range changed { // Turn Over 變動的人員，依規則重新排序（鎖定的不動）
 		autoSort(p, b)
 		res.Resorted++

@@ -14,15 +14,17 @@ type Band struct {
 }
 
 type Config struct {
-	StartDate    string   `json:"startDate"`
-	BaseStart    string   `json:"baseStart"` // 起始日留白時，接續原有排程所用的基準日
-	Holidays     []string `json:"holidays"`
-	Table        []Band   `json:"table"`
-	FSRList      []string `json:"fsrList"`
-	OldList      []string `json:"oldList"`
-	OldColorList []string `json:"oldColorList"`
-	TurnDays     int      `json:"turnDays"`
-	Newbie       []Band2  `json:"newbie"` // 新人派工上限：到職未滿 Months 個月 → 單台上限 Max 點
+	StartDate    string    `json:"startDate"`
+	BaseStart    string    `json:"baseStart"` // 起始日留白時，接續原有排程所用的基準日
+	Holidays     []string  `json:"holidays"`
+	Table        []Band    `json:"table"`
+	FSRList      []string  `json:"fsrList"`
+	OldList      []string  `json:"oldList"`
+	OldColorList []string  `json:"oldColorList"`
+	TurnDays     int       `json:"turnDays"`
+	PidBands     []PidBand `json:"pidBands"` // P&ID：點數 → Move In 前幾天要完成
+	PidDays      int       `json:"pidDays"`  // P&ID：每筆工作占幾個工作天（預設 1）
+	Newbie       []Band2   `json:"newbie"`   // 新人派工上限：到職未滿 Months 個月 → 單台上限 Max 點
 }
 
 type Band2 struct {
@@ -131,19 +133,21 @@ type Notice struct {
 }
 
 type Project struct {
-	Config    Config            `json:"config"`
-	Units     map[string]*Unit  `json:"units"`
-	Blocks    []*Block          `json:"blocks"`
-	Seq       int               `json:"seq"`
-	UpdatedAt string            `json:"updatedAt"`
-	Requests  []Request         `json:"requests"`
-	MinApp    string            `json:"minApp"`
-	Notices   []Notice          `json:"notices"` // 狀態變更通知（一般模式按「已交付」產生，編輯者在左側複製）
-	PwdSalt   string            `json:"pwdSalt"`
-	PwdHash   string            `json:"pwdHash"`
-	UpdatedBy string            `json:"updatedBy"`
-	Ctl       map[string]CtlRow `json:"ctl"`     // 最近一次匯入的管控表內容（新增機台時用來自動帶入資料）
-	Removed   []string          `json:"removed"` // 手動刪除的機台EQ，匯入管控表時不再自動加回來
+	Config    Config              `json:"config"`
+	Units     map[string]*Unit    `json:"units"`
+	Blocks    []*Block            `json:"blocks"`
+	Seq       int                 `json:"seq"`
+	UpdatedAt string              `json:"updatedAt"`
+	Requests  []Request           `json:"requests"`
+	MinApp    string              `json:"minApp"`
+	Notices   []Notice            `json:"notices"` // 狀態變更通知（一般模式按「已交付」產生，編輯者在左側複製）
+	PwdSalt   string              `json:"pwdSalt"`
+	PwdHash   string              `json:"pwdHash"`
+	UpdatedBy string              `json:"updatedBy"`
+	Ctl       map[string]CtlRow   `json:"ctl"`       // 最近一次匯入的管控表內容（新增機台時用來自動帶入資料）
+	Pid       map[string]*PidTask `json:"pid"`       // P&ID 排點＋單線圖工作（key＝EQ|BG 或 EQ|SG）
+	PidPeople []string            `json:"pidPeople"` // P&ID 繪製人員
+	Removed   []string            `json:"removed"`   // 手動刪除的機台EQ，匯入管控表時不再自動加回來
 }
 
 const dfmt = "2006-01-02"
@@ -417,15 +421,19 @@ type Request struct {
 
 // CtlRow 管控表裡一台機台的資料（新增機台時自動帶入）
 type CtlRow struct {
-	Eq    string  `json:"eq"`
-	Micap string  `json:"micap"`
-	Loc   string  `json:"loc"`
-	Turn  string  `json:"turn"`
-	BG    float64 `json:"bg"`
-	SG    float64 `json:"sg"`
-	Note  string  `json:"note"`
-	Sec   string  `json:"sec"`
-	Pipe  float64 `json:"pipe"`
-	Test  float64 `json:"test"`
-	Done  bool    `json:"done"`
+	Eq     string  `json:"eq"`
+	Micap  string  `json:"micap"`
+	Loc    string  `json:"loc"`
+	Turn   string  `json:"turn"`
+	BG     float64 `json:"bg"`
+	SG     float64 `json:"sg"`
+	Note   string  `json:"note"`
+	Sec    string  `json:"sec"`
+	Pipe   float64 `json:"pipe"`
+	Test   float64 `json:"test"`
+	Done   bool    `json:"done"`
+	MoveIn string  `json:"moveIn"`
+	Single string  `json:"single"`
+	Cad0   string  `json:"cad0"`
+	Cad1   string  `json:"cad1"`
 }
