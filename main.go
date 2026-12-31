@@ -37,7 +37,25 @@ var (
 	pinged    bool
 	byeAt     time.Time
 	loadErr   string
+	mode      = "后里" // 目前的廠區：后里／銅鑼P2（各自一份資料檔）
 )
+
+const dataNameP2 = "排程資料_銅鑼P2.xlsx"
+
+// 目前資料夾裡，某個廠區的資料檔路徑
+func modeFile(m string) string {
+	dir := filepath.Dir(savePath)
+	if m == "銅鑼P2" {
+		return filepath.Join(dir, dataNameP2)
+	}
+	return filepath.Join(dir, dataName)
+}
+
+func emptyProject() *Project {
+	p := &Project{Config: defaultConfig(), Units: map[string]*Unit{}}
+	ensurePools(p)
+	return p
+}
 
 func ensurePools(p *Project) {
 	for _, sec := range []string{"A12", "A3"} {
@@ -360,7 +378,7 @@ func buildState() map[string]interface{} {
 		bv = append(bv, v)
 	}
 	del := proj.doneViews(time.Now())
-	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "version": myVersion(), "pathLocked": defaultShared != "", "loadErr": loadErr, "newer": newerTag, "locked": true, "requests": proj.Requests, "notices": proj.Notices}
+	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "mode": mode, "version": myVersion(), "pathLocked": defaultShared != "", "loadErr": loadErr, "newer": newerTag, "locked": true, "requests": proj.Requests, "notices": proj.Notices}
 }
 
 type op struct {
@@ -1092,6 +1110,41 @@ func main() {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(indexHTML)
+	})
+	mux.HandleFunc("/api/mode", func(w http.ResponseWriter, r *http.Request) { // 切換廠區：后里／銅鑼P2（各自一份資料）
+		mu.Lock()
+		defer mu.Unlock()
+		var in struct{ Mode string }
+		json.NewDecoder(r.Body).Decode(&in)
+		if in.Mode != "后里" && in.Mode != "銅鑼P2" {
+			jsonOut(w, map[string]interface{}{"error": "不認得的廠區"})
+			return
+		}
+		if in.Mode != mode {
+			if loadErr == "" {
+				unlock := lockShared()
+				save()
+				unlock()
+			}
+			mode = in.Mode
+			savePath = modeFile(mode)
+			undoStack = nil
+			if _, err := os.Stat(savePath); err != nil { // 這個廠區還沒有資料檔：建立空白的
+				proj = emptyProject()
+				loadErr = ""
+				unlock := lockShared()
+				save()
+				unlock()
+				statMark()
+			} else {
+				lastMod, lastSize = time.Time{}, 0
+				loadErr = ""
+				if !refresh() && loadErr == "" {
+					loadErr = "這個廠區的資料檔讀取失敗"
+				}
+			}
+		}
+		jsonOut(w, map[string]interface{}{"state": buildState()})
 	})
 	mux.HandleFunc("/api/ctl", func(w http.ResponseWriter, r *http.Request) { // 依機台碼／Micap 查管控表
 		mu.Lock()

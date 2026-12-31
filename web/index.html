@@ -19,7 +19,8 @@ button.pri:hover{background:#963609}
 header button{background:#2b3752;color:#fff;border-color:#44527a}
 header button:hover{background:#3a4a70}
 nav{display:flex;gap:4px;padding:0}
-nav button{border-radius:8px;border:none;padding:7px 16px;background:#2b3752;color:#cfd6e6}
+.modesw{display:inline-flex;background:#2b3752;border-radius:999px;padding:3px;margin:0 10px 0 4px}.modesw button{border:none;border-radius:999px;padding:5px 11px;background:transparent;color:#cfd6e6;font-size:13px}.modesw button.on{background:#F6A04D;color:#1b2234;font-weight:700}
+nav button{border-radius:8px;border:none;padding:7px 12px;background:#2b3752;color:#cfd6e6}
 nav button.on{background:#F6F4EF;color:var(--ink);font-weight:700}
 .tools{padding:10px 20px;display:flex;gap:8px;flex-wrap:wrap;background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .tools .sp{flex:1}
@@ -191,6 +192,7 @@ body.simple #main .col .pg:nth-child(2){display:none}
 <body>
 <header>
 <h1>SchedHelper排程助手 <small id="ver" style="font-size:12px;font-weight:400;color:#aab;cursor:pointer;text-decoration:underline dotted" onclick="checkUpd()" title="點擊檢查更新"></small></h1>
+<span class="modesw" id="modesw"></span>
 <nav id="nav"></nav>
 <span id="hdrtools" style="display:flex;gap:8px;align-items:center;margin-left:14px"></span>
 <span style="flex:1"></span>
@@ -262,7 +264,12 @@ async function toggleEdit(){
   }
   editMode=!editMode; markTool=null; showMarks=false; render();
 }
-async function load(){const r=await fetch('/api/state');S=await r.json();render()}
+async function load(){const r=await fetch('/api/state');S=await r.json(); let m=''; try{m=localStorage.getItem('mode')||''}catch(e){} if(m&&m!==S.mode){await setMode(m,true);return} render()}
+async function setMode(m,quiet){
+  if(S&&S.mode===m&&!quiet) return;
+  const r=await fetch('/api/mode',{method:'POST',body:JSON.stringify({mode:m})}); const j=await r.json(); if(j.error){toast(j.error);return}
+  S=j.state; try{localStorage.setItem('mode',m)}catch(e){} markTool=null; render(); if(!quiet) toast('已切換到「'+m+'」')
+}
 async function doImportFile(f){
   const send=async()=>{const fd=new FormData(); fd.append('file',f);
     const r=await fetch('/api/import',{method:'POST',headers:{'X-Token':TOKEN},body:fd}); return r.json()};
@@ -350,10 +357,11 @@ function render(){
     +'<i style="background:#FFFF00">已逾期</i><i style="color:#FF0000;background:#fff">今天到期</i><i style="color:#0070C0;background:#fff">本週要交</i>';
   const LG=el('legend').innerHTML; el('legend').style.display='';
   document.body.classList.toggle('em',editMode); document.body.classList.toggle('simple',simple);
-  el('nav').innerHTML=[['A12','A1A2'],['A3','A3／A3M2'],['sub','已繳交（'+subList().length+'）'],['done','已完成（'+S.delivered.length+'）'],['rules','規則說明']]
+  el('modesw').innerHTML=['后里','銅鑼P2'].map(m=>`<button class="${S.mode===m?'on':''}" onclick="setMode('${m}')">${m}</button>`).join('');
+  if(tab==='done') tab='sub';
+  el('nav').innerHTML=[['A12','A1A2'],['A3','A3／A3M2'],['sub','已繳交（'+subList().length+'＋'+S.delivered.length+'）'],['rules','規則說明']]
     .map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`).join('');
   if(tab==='sub') return renderSub();
-  if(tab==='done') return renderDone();
   if(tab==='rules') return renderRules();
   const bl=S.blocks.filter(b=>b.sec===tab);
   const pool=bl.find(b=>b.name==='');
@@ -660,9 +668,10 @@ function subRows(){
 }
 function renderSub(){
   const keep=document.activeElement&&document.activeElement.id==='sq';
-  if(!keep) el('tools').innerHTML=`<input id="sq" style="padding:5px 8px;border:1px solid #bbb;border-radius:6px;width:260px" type="search" placeholder="篩選：機台碼或 Micap" value="${esc(subQ)}" oninput="subQ=this.value;el('stab').innerHTML=subRows()">
-    <span class="hint">已繳交的機台（自主驗證／總套驗證中，還在排程頁面內）。滿 5 天的總套驗證會自動移到「已完成」。</span>`;
-  el('main').innerHTML='<div class="page"><table class="t" id="stab">'+subRows()+'</table></div>';
+  if(!keep) el('tools').innerHTML=`<input id="sq" style="padding:5px 8px;border:1px solid #bbb;border-radius:6px;width:260px" type="search" placeholder="篩選：機台碼或 Micap" value="${esc(subQ)}" oninput="subQ=this.value;doneQ=this.value;el('stab').innerHTML=subRows();el('dtab').innerHTML=doneRows()">
+    <span class="hint">上面是繳交中（自主驗證／總套驗證中，還在排程頁面內），滿 5 天的總套驗證會自動移到下面的「已完成」；已完成按「退圖」會回到排程。</span>`;
+  doneQ=subQ;
+  el('main').innerHTML=`<div class="page"><h3 style="margin:4px 0 8px">繳交中（${subList().length}）</h3><table class="t" id="stab">`+subRows()+`</table><h3 style="margin:22px 0 8px">已完成（${S.delivered.length}，只列 2 個月內；不在排程內）</h3><table class="t" id="dtab">`+doneRows()+'</table></div>';
 }
 let doneQ='';
 function copyEq(t){
@@ -798,7 +807,7 @@ function setJoined(sec,name,cur){
    <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="sj_ok">儲存</button></div>`;
   d.showModal(); el('sj_ok').onclick=()=>{d.close();api({op:'setJoined',sec,name,joined:el('sj').value})};
 }
-function defVer(u){let n=(u.logs||[]).filter(l=>l.kind==='retreat').length; if(u.retreat&&!n)n=1; return 'V'+(n+1)}
+function defVer(u){let n=(u.logs||[]).filter(l=>l.kind==='retreat').length; if(u.retreat&&!n)n=1; return 'V'+(n+(S&&S.mode==='銅鑼P2'?1:2))}
 function deliver(key){
   const [u]=findUnit(key); const d=el('dlg');
   const secs=u.rows.map(r=>r.bs).join('/');
