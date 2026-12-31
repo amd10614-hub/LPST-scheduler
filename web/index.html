@@ -375,7 +375,7 @@ function render(){
   document.body.classList.toggle('em',editMode); document.body.classList.toggle('simple',simple);
   el('modesw').innerHTML=['后里','銅鑼P2'].map(m=>`<button class="${S.mode===m?'on':''}" onclick="setMode('${m}')">${m}</button>`).join('');
   if(tab==='done') tab='sub';
-  { const T=[['A12','A1A2'],['A3','A3／A3M2'],['sub','已繳交'],['pid','P&ID排程'+(S.pid&&S.pid.urgent?'（急'+S.pid.urgent+'）':'')],['pids','P&ID狀態'],['cut','切給別家'],['rules','規則說明']];
+  { const T=[['A12','A1A2'],['A3','A3／A3M2'],['sub','已繳交'],['pid','P&ID排程'+(S.pid&&S.pid.urgent?'（遲交'+S.pid.urgent+'）':'')],['pids','P&ID狀態'],['cut','切給別家'],['rules','規則說明']];
     const b=([k,n])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${n}</button>`;
     const g=(l,c,a)=>`<span class="ng" style="--g:${c}"><span class="ngl">${l}</span>${a.map(b).join('')}</span>`;
     el('nav').innerHTML=g('竣工圖','#F2B35C',T.slice(0,3))+g('P&ID','#5CC8B5',T.slice(3,5))+g('其他','#9AA6BF',T.slice(5)); }
@@ -464,7 +464,7 @@ const PGC={st:['#B4410A','#FFF1E6'],sec:['#2F5D9E','#E8F0FB'],sys:['#17806F','#E
 function fgrp(label,key,inner){const [c,l]=PGC[key]; return `<span class="fg" style="--gc:${c};--gl:${l}"><span class="fgl">${label}</span>${inner}</span>`}
 function pidLegend(status){
   const chip=(t,bg,bd,col)=>`<i style="background:${bg};${bd?'border-color:'+bd+';':''}${col?'color:'+col:''}">${t}</i>`;
-  const cards=[chip('一般待繪製（白底）','#fff'),chip('V0改圖（退圖）','#FFF8C9'),chip('改圖轉V1','#DDF3DF'),chip('轉V2','#FFD6A5'),chip('期限黃底＝緊急（來不及）','#FFFF00'),chip('排點／單線圖完成','#E6F5F1','#17806F'),chip('需求單','#FDE9D0','','#8A4B00'),chip('新裝機','#E2EFDA'),chip('🔒 已鎖定','#fff'),chip('⏸ 已停止排程','#fff')].join('');
+  const cards=[chip('一般待繪製（白底）','#fff'),chip('V0改圖（退圖）','#FFF8C9'),chip('改圖轉V1','#DDF3DF'),chip('轉V2','#FFD6A5'),chip('期限黃底＝遲交（預計完成日晚於期限）','#FFFF00'),chip('排點／單線圖完成','#E6F5F1','#17806F'),chip('需求單','#FDE9D0','','#8A4B00'),chip('新裝機','#E2EFDA'),chip('🔒 已鎖定','#fff'),chip('⏸ 已停止排程','#fff')].join('');
   const st=[chip('待繪製V0','#FDECEA'),chip('V0完成（含施工中）','#E6F5EA'),chip('V1完成','#E6F5EA'),chip('待轉V2','#E8F1FB'),chip('V2完成','#E6F5EA'),chip('改圖／轉版中','#FFEFD5'),chip('V＝已完成　—＝未完成','#fff')].join('');
   return `<b>${status?'狀態列顏色':'字卡顏色'}：</b>${status?st:cards}`;
 }
@@ -768,7 +768,7 @@ const pidSecBtns=()=>fgrp('區域','sec',[['','全區'],['A12','A1A2'],['A3','A3
 function pidCardHtml(t){
   const late=!t.done&&t.urgent;
   const rows=t.dis?`${t.bs} 拆機（不派給 BG／SG）`:`${t.bs} ${fmt(t.pts)} 點${t.ptsTxt&&!t.dis?'（'+esc(t.ptsTxt)+'）':''}`;
-  const chips=[late?'<span class="chip" style="background:#C0392B;color:#fff;border-color:#C0392B">緊急</span>':'',t.job&&t.job!=='v0'?`<span class="chip" style="background:#fff;border-color:#B4410A">${({v0r:'V0改圖',v1:'改圖轉V1',v2:'轉V2'})[t.job]}</span>`:t.done?'<span class="chip o" style="background:#e6f5f1;border-color:#17806F">排點＋單線圖完成</span>':[t.layoutOk?'<span class="chip o" style="background:#e6f5f1;border-color:#17806F">排點完成</span>':'',t.drawOk?'<span class="chip o" style="background:#e6f5f1;border-color:#17806F">單線圖完成</span>':''].join('')].join('');
+  const chips=[late?'<span class="chip" style="background:#C0392B;color:#fff;border-color:#C0392B">遲交</span>':'',t.job&&t.job!=='v0'?`<span class="chip" style="background:#fff;border-color:#B4410A">${({v0r:'V0改圖',v1:'改圖轉V1',v2:'轉V2'})[t.job]}</span>`:t.done?'<span class="chip o" style="background:#e6f5f1;border-color:#17806F">排點＋單線圖完成</span>':[t.layoutOk?'<span class="chip o" style="background:#e6f5f1;border-color:#17806F">排點完成</span>':'',t.drawOk?'<span class="chip o" style="background:#e6f5f1;border-color:#17806F">單線圖完成</span>':''].join('')].join('');
   const dl=t.deadline?`期限 ${md(t.deadline)}${t.moveIn?`（前${t.lead}天）`:'（預計繳交日）'}`:'<span class="hint">沒有 Move In 日期</span>';
   const fl=eqZone(t.eq,t).fl||floorOf(t.loc);
   const jbg=({v0r:'#FFF8C9',v1:'#DDF3DF',v2:'#FFD6A5'})[t.job]||'';
@@ -799,7 +799,7 @@ function pidColHtml(name,tasks,pool,kind,scope){
   const t=tasks.filter(pidMatch), open=t.filter(x=>!x.done), urg=open.filter(x=>x.urgent).length;
   const last=[...t].reverse().find(x=>!x.done&&x.end);
   return `<div class="col ${pool?'pool':''}" data-id="pid|${esc(pool?'':name)}"><div class="hd"><h3>${pool?'未分配':esc(name)}</h3>${pool?'':editMode?`<select style="margin-left:8px" onchange="api({op:'pidSetKind',name:'${esc(name)}',type:this.value})" title="這個人負責 BG 還是 SG"><option value="" ${kind?'':'selected'}>BG／SG 都可</option><option value="BG" ${kind==='BG'?'selected':''}>BG</option><option value="SG" ${kind==='SG'?'selected':''}>SG</option><option value="拆機" ${kind==='拆機'?'selected':''}>拆機</option></select><select style="margin-left:4px" onchange="api({op:'pidSetScope',name:'${esc(name)}',type:this.value})" title="畫圖的範圍：只畫這個區域的機台"><option value="" ${scope?'':'selected'}>全部區域</option><option value="A12" ${scope==='A12'?'selected':''}>A1A2</option><option value="A3" ${scope==='A3'?'selected':''}>A3／A3M2</option></select>`:(kind||scope)?`<span class="chip ${(kind||'').startsWith('BG')?'s':'f'}" style="margin-left:8px">${[kLabel(kind||''),scope==='A12'?'A1A2':scope==='A3'?'A3／A3M2':''].filter(Boolean).join('｜')}</span>`:''}${!pool&&editMode?`<button style="margin-left:8px;${stop?'background:#B4410A;color:#fff':''}" onclick="api({op:'pidStop',name:'${esc(name)}',text:'${stop?'off':'on'}'})" title="${stop?'已停止：自動分配不會再給他。點一下恢復':'停止這個人的排程：自動分配不會再給他'}">${stop?'▶ 恢復排程':'⏸ 停止排程'}</button>`:!pool&&stop?'<span class="chip w" style="margin-left:8px">已停止排程</span>':''}${!pool&&editMode?(()=>{const al=open.length&&open.every(x=>x.locked);return `<button class="xbtn lk" style="margin-left:auto;font-size:15px" onclick="api({op:'pidLockCol',name:'${esc(name)}',text:'${al?'off':'on'}'})" title="${al?'解除整欄鎖定':'鎖定整欄（重新匯入、自動分配都不會動）'}">${lockSvg(al?LOCKY:'#C3C7D0',18,!al)}</button>`})():''}${!pool&&editMode?`<button class="xbtn" style="margin-left:4px" onclick="pidDelP('${esc(name)}')" title="刪除 ${esc(name)}">✕</button>`:''}</div>
-   <div class="sub">${open.length} 筆未完成${urg?`｜<b style="color:#C0392B">緊急 ${urg}</b>`:''}${pool?'':`｜預完日：<b>${last?md(last.end):'—'}</b>`}</div>
+   <div class="sub">${open.length} 筆未完成${urg?`｜<b style="color:#C0392B">遲交 ${urg}</b>`:''}${pool?'':`｜預完日：<b>${last?md(last.end):'—'}</b>`}</div>
    ${t.map(pidCardHtml).join('')||'<div class="hint" style="padding:10px">（沒有工作）</div>'}</div>`;
 }
 function renderPid(){
@@ -814,7 +814,7 @@ function renderPid(){
     const rows=P.list.filter(pidMatch).filter(t=>pidF==='all'||(pidF==='todo'?!t.done:t.done));
     el('main').innerHTML=`<div class="page"><div style="margin-bottom:8px">${[['todo','未完成'],['done','已完成'],['all','全部']].map(([k,n])=>`<button class="tool ${pidF===k?'on':''}" style="background:#fff" onclick="pidF='${k}';renderPid()">${n}</button>`).join(' ')}</div>
     <table class="t pst"><tr><th>機台EQ</th><th>類別</th><th>Micap</th><th>BG/SG</th><th>點數</th><th>Pre HK 日期</th><th>Move In</th><th>期限</th><th>人員</th><th>預計完成</th><th>狀態</th></tr>`+
-    (rows.map(t=>`<tr class="${t.done?'pdone':''}"><td>${esc(t.eq)}</td><td>${kdTag(t.kind)}</td><td>${esc(t.micap)}</td><td>${t.bs}</td><td>${fmt(t.pts)}</td><td>${esc(t.phk||'')}</td><td>${esc(t.moveIn)}</td><td>${esc(t.deadline)}（前${t.lead}天）</td><td>${esc(t.person||'未分配')}</td><td>${esc(t.end||'')}</td><td>${t.done?'完成':t.urgent?'<b style="color:#C0392B">緊急</b>':'進行中'}</td></tr>`).join('')||'<tr><td colspan="11" class="hint">沒有資料（請先拖入派工進度表）</td></tr>')+'</table></div>';
+    (rows.map(t=>`<tr class="${t.done?'pdone':''}"><td>${esc(t.eq)}</td><td>${kdTag(t.kind)}</td><td>${esc(t.micap)}</td><td>${t.bs}</td><td>${fmt(t.pts)}</td><td>${esc(t.phk||'')}</td><td>${esc(t.moveIn)}</td><td>${esc(t.deadline)}（前${t.lead}天）</td><td>${esc(t.person||'未分配')}</td><td>${esc(t.end||'')}</td><td>${t.done?'完成':t.urgent?'<b style="color:#C0392B">遲交</b>':'進行中'}</td></tr>`).join('')||'<tr><td colspan="11" class="hint">沒有資料（請先拖入派工進度表）</td></tr>')+'</table></div>';
     return;
   }
   const _sv=saveScroll();
@@ -1180,11 +1180,11 @@ function buildDeck(){
     const prow=(t,i,pool)=>{const z=eqZone(t.eq,t); const jb=({v0r:'#FFF8C9',v1:'#DDF3DF',v2:'#FFD6A5'})[t.job]||'#FFFFFF'; const jl=({v0r:'V0改圖',v1:'改圖轉V1',v2:'轉V2'})[t.job]||'';
       return {fill:jb,cells:[cell(i+1),cell(t.eq,{bold:true}),cell(t.micap||''),cell(z.area||''),cell(z.fl||floorOf(t.loc)),cell(t.dis?t.bs+' 拆機':t.bs+' '+fmt(t.pts)+(t.ptsTxt?'（'+t.ptsTxt+'）':'')),cell(t.moveIn?md(t.moveIn):''),
        cell(t.deadline?md(t.deadline):'',{bold:true,fill:t.urgent?'#FFFF00':null}),cell(t.layoutOk?'完成':'—',{color:t.layoutOk?'#1E7B34':null}),cell(t.drawOk?'完成':'—',{color:t.drawOk?'#1E7B34':null}),
-       cell(pool?'未排入':(t.start?md(t.start)+'～'+md(t.end):'')),cell(clip((jl?jl+'　':'')+(t.urgent?'緊急　':'')+(t.note||''),24),{size:9})]}};
+       cell(pool?'未排入':(t.start?md(t.start)+'～'+md(t.end):'')),cell(clip((jl?jl+'　':'')+(t.urgent?'遲交　':'')+(t.note||''),24),{size:9})]}};
     const stat=P.people.reduce((a,p)=>a+p.tasks.filter(t=>!t.done).length,0)+P.pool.filter(t=>!t.done).length;
     if(stat){
       P.people.forEach(p=>{const L=p.tasks.filter(t=>!t.done); if(!L.length) return;
-        slides.push(...tableSlides({title:'P&ID（單線圖）｜'+p.name,tag:(kLabel(p.kind)||'BG／SG 都可')+(p.stop?'｜已停止排程':''),tagColor:'#2F5D9E',meta:'P&ID 排程｜共 '+L.length+' 筆未完成｜緊急 '+L.filter(t=>t.urgent).length+' 筆｜V0 草圖→V1 施工圖→V2 竣工圖',cols:pcols,rows:L.map((t,i)=>prow(t,i,false))}))});
+        slides.push(...tableSlides({title:'P&ID（單線圖）｜'+p.name,tag:(kLabel(p.kind)||'BG／SG 都可')+(p.stop?'｜已停止排程':''),tagColor:'#2F5D9E',meta:'P&ID 排程｜共 '+L.length+' 筆未完成｜遲交 '+L.filter(t=>t.urgent).length+' 筆｜V0 草圖→V1 施工圖→V2 竣工圖',cols:pcols,rows:L.map((t,i)=>prow(t,i,false))}))});
       const PL=P.pool.filter(t=>!t.done);
       if(PL.length) slides.push(...tableSlides({title:'P&ID（單線圖）｜未分配',tag:'待分配人員',tagColor:'#17806F',meta:'共 '+PL.length+' 筆，可用「自動分配未分配機台」或拖給人員',cols:pcols,rows:PL.map((t,i)=>prow(t,i,true))}));
     }
