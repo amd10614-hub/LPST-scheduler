@@ -367,6 +367,7 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 			if strings.HasPrefix(cplant, "A1") || strings.HasPrefix(cplant, "A2") {
 				csec = "A12"
 			}
+			csec = pidZoneSec(eq, csec) // 以機台碼第 6 碼為準
 			p.Ctl[eq] = CtlRow{Eq: eq, Micap: get(r, cMic), Loc: strings.ReplaceAll(cplant, "-", "") + "-" + get(r, cFloor), Turn: ct, BG: cb, SG: cs, Note: note, Sec: csec, Pipe: pp, Test: tp, Done: done, MoveIn: serialDate(get(r, cMove)), Single: strings.ToUpper(get(r, cSingle)), Cad0: strings.ToUpper(get(r, cCad0)), Cad1: strings.ToUpper(get(r, cCad1))}
 		}
 		if u := byEq[eq]; u != nil && cutoff != "" && u.Turn == "" && !u.Delivered { // 未分配、沒有 Turn Over 的舊機台：依其他日期判斷，太舊就移出
@@ -429,6 +430,7 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 		if strings.HasPrefix(plant, "A1") || strings.HasPrefix(plant, "A2") {
 			sec = "A12"
 		}
+		sec = pidZoneSec(eq, sec) // 以機台碼第 6 碼為準
 		loc := strings.ReplaceAll(plant, "-", "") + "-" + get(r, cFloor)
 		u := &Unit{Eq: eq, Micap: get(r, cMic), Loc: loc, Turn: turn, Prog: "wip", PipeP: pp, TestP: tp}
 		if t := pickTurn(u, turn); t != "" {
@@ -459,6 +461,7 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 			res.Wip++
 		}
 	}
+	p.fixPoolZones()
 	p.pidSync(time.Now())
 	for b := range changed { // Turn Over 變動的人員，依規則重新排序（鎖定的不動）
 		autoSort(p, b)
@@ -604,4 +607,38 @@ func (p *Project) finishUnit(u *Unit, b *Block) {
 // 不排程的機台碼：SN2PL 開頭是娃娃機，不用畫圖
 func isDollEq(eq string) bool {
 	return strings.HasPrefix(strings.ToUpper(strings.TrimSpace(eq)), "SN2PL")
+}
+
+// fixPoolZones 未分配區裡，區域放錯的機台（依機台碼第 6 碼）移到正確的區域
+func (p *Project) fixPoolZones() {
+	type mv struct {
+		from    *Block
+		key, to string
+	}
+	var list []mv
+	for _, b := range p.Blocks {
+		if b.Name != "" {
+			continue
+		}
+		for _, k := range b.Order {
+			u := p.Units[k]
+			if u == nil {
+				continue
+			}
+			if z := pidZoneSec(u.Eq, b.Sec); z != b.Sec {
+				list = append(list, mv{b, k, z})
+			}
+		}
+	}
+	for _, m := range list {
+		var no []string
+		for _, x := range m.from.Order {
+			if x != m.key {
+				no = append(no, x)
+			}
+		}
+		m.from.Order = no
+		nb := p.ensureBlock(m.to, "")
+		nb.Order = append(nb.Order, m.key)
+	}
 }
