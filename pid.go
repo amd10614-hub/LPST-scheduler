@@ -39,6 +39,7 @@ type PidDisp struct {
 	Gas    string `json:"gas"`
 	MoveIn string `json:"moveIn"`
 	Vendor string `json:"vendor"`
+	Phk    string `json:"phk"`
 	Loc    string `json:"loc"`
 	St     string `json:"st"` // skip 不用畫（灰底）｜wip 施工中（黃底，已畫完 V0，可能改 V1）｜todo 待繪製 V0（無底色）｜v2 已完工機台 待轉 V2
 }
@@ -139,12 +140,13 @@ func (p *Project) importDispatch(path string) (*dispResult, error) {
 				mi = t.Format(dfmt)
 			}
 		}
-		if ph := serialDate(get(r, cP)); mi != "" && ph != "" && mi < ph { // 表上常把跨年的 Move In 年份打成前一年
+		ph := serialDate(get(r, cP))
+		if mi != "" && ph != "" && mi < ph { // 表上常把跨年的 Move In 年份打成前一年
 			if t, err := time.Parse(dfmt, mi); err == nil {
 				mi = t.AddDate(1, 0, 0).Format(dfmt)
 			}
 		}
-		disp[eq] = &PidDisp{Eq: eq, Gas: strings.ToUpper(get(r, cG)), MoveIn: mi, Vendor: get(r, cV), Loc: get(r, cLoc) + "-" + cleanNum(get(r, cFl)), St: st}
+		disp[eq] = &PidDisp{Eq: eq, Gas: strings.ToUpper(get(r, cG)), MoveIn: mi, Phk: ph, Vendor: get(r, cV), Loc: get(r, cLoc) + "-" + cleanNum(get(r, cFl)), St: st}
 	}
 	if rows2, err := f.GetRows("已完工機台"); err == nil { // 切到已完工機台：待轉 V2
 		h2 := rows2
@@ -267,6 +269,7 @@ type PidTaskView struct {
 	*PidTask
 	Done     bool   `json:"done"`
 	Vendor   string `json:"vendor"`
+	Phk      string `json:"phk"`
 	Deadline string `json:"deadline"`
 	Lead     int    `json:"lead"`
 	Start    string `json:"start"`
@@ -292,6 +295,7 @@ type PidStatus struct {
 	Cad1   string  `json:"cad1"`
 	St     string  `json:"st"` // 派工進度表狀態：skip／wip／todo／v2（空＝沒在派工表）
 	Vendor string  `json:"vendor"`
+	Phk    string  `json:"phk"`
 	Done   bool    `json:"done"` // P&ID 都完成了（單線圖 V／NA，或這台所有工作手動完成）
 }
 
@@ -329,11 +333,11 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 		return all[i].Key < all[j].Key
 	})
 	mk := func(t *PidTask) PidTaskView {
-		vd := ""
+		vd, ph := "", ""
 		if d := p.PidDisp[t.Eq]; d != nil {
-			vd = d.Vendor
+			vd, ph = d.Vendor, d.Phk
 		}
-		return PidTaskView{PidTask: t, Vendor: vd, Done: t.done(), Deadline: p.pidDeadline(t), Lead: p.Config.pidLead(t.Pts)}
+		return PidTaskView{PidTask: t, Vendor: vd, Phk: ph, Done: t.done(), Deadline: p.pidDeadline(t), Lead: p.Config.pidLead(t.Pts)}
 	}
 	people := []PidPerson{}
 	idx := map[string]int{}
@@ -397,7 +401,7 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 	}
 	for i := range st {
 		if d := p.PidDisp[st[i].Eq]; d != nil {
-			st[i].St, st[i].Vendor = d.St, d.Vendor
+			st[i].St, st[i].Vendor, st[i].Phk = d.St, d.Vendor, d.Phk
 			if st[i].MoveIn == "" {
 				st[i].MoveIn = d.MoveIn
 			}
