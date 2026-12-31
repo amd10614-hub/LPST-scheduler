@@ -165,6 +165,7 @@ header h1{margin-right:14px!important}
 .card.wip{opacity:.5}.card.wip .eq{color:#555}
 .chip.wp{background:#fde2d4;border-color:#e8a07c;color:#8a3200;font-weight:700}
 #legend{flex:none;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:5px 20px;background:#fff;border-bottom:1px solid var(--line);font-size:12px}
+#legend{align-items:center}.fg{display:inline-flex;align-items:center;gap:4px;margin-right:10px;padding:2px 6px 2px 8px;border-left:4px solid var(--gc);background:var(--gl);border-radius:6px}.fgl{font-size:12px;font-weight:700;color:var(--gc);margin-right:2px}.fg .tool.on{border-color:var(--gc)!important;background:var(--gc)!important;color:#fff!important}
 #legend b,#lgi b{color:var(--mute);font-weight:600;margin-right:2px}
 #legend i,#lgi i{font-style:normal;padding:1px 9px;border-radius:999px;border:1px solid #0002;color:#222}
 body.drop #main::after{content:"放開滑鼠：匯入工程管控表";position:absolute;inset:8px;border:3px dashed #2F5D9E;border-radius:14px;background:#2F5D9E22;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;color:#2F5D9E;z-index:30;pointer-events:none}
@@ -380,7 +381,7 @@ function render(){
     <button onclick="addByText()" title="貼上通知文字，自動辨認並新增機台">＋ 新增機台</button>
     <button onclick="openSettings()">設定</button>`:'';
   const eb=el('editbtn'); eb.textContent=editMode?'完成編輯':'編輯'; eb.className=editMode?'pri':'';
-  if(tab==='pid'||tab==='pids') el('legend').style.display='none';
+  if(tab==='pid'||tab==='pids'){ el('legend').innerHTML=pidLegend(tab==='pids'); el('legend').style.display='' }
   if(tab==='sub') return renderSub();
   if(tab==='pid') return renderPid();
   if(tab==='pids') return renderPidStatus();
@@ -456,6 +457,14 @@ function rszStart(ev){ev.preventDefault(); const r=el('rsz'); r.classList.add('o
 let drawerOpen=localStorage.getItem('pin')!=='0', editMode=false, markTool=null, showMarks=false;
 function toggleMarks(){showMarks=!showMarks; if(!showMarks&&markTool&&markTool!=='lock') markTool=null; render()}
 const PMARKS=[['p:clear','清除完成','#FFFFFF'],['p:layout','排點完成','#E6F5F1'],['p:draw','單線圖完成','#E6F5F1'],['p:v0r','V0改圖','#FFF8C9'],['p:v1','改圖轉V1','#DDF3DF'],['p:v2','轉V2','#FFD6A5']];
+const PGC={st:['#B4410A','#FFF1E6'],sec:['#2F5D9E','#E8F0FB'],sys:['#17806F','#E6F5F1'],who:['#6B4FA3','#F0EBF8']};
+function fgrp(label,key,inner){const [c,l]=PGC[key]; return `<span class="fg" style="--gc:${c};--gl:${l}"><span class="fgl">${label}</span>${inner}</span>`}
+function pidLegend(status){
+  const chip=(t,bg,bd,col)=>`<i style="background:${bg};${bd?'border-color:'+bd+';':''}${col?'color:'+col:''}">${t}</i>`;
+  const cards=[chip('一般待繪製（白底）','#fff'),chip('V0改圖（退圖）','#FFF8C9'),chip('改圖轉V1','#DDF3DF'),chip('轉V2','#FFD6A5'),chip('期限黃底＝緊急（來不及）','#FFFF00'),chip('排點／單線圖完成','#E6F5F1','#17806F'),chip('需求單','#FDE9D0','','#8A4B00'),chip('新裝機','#E2EFDA'),chip('🔒 已鎖定','#fff'),chip('⏸ 已停止排程','#fff')].join('');
+  const st=[chip('待繪製V0','#FDECEA'),chip('V0完成（含施工中）','#E6F5EA'),chip('V1完成','#E6F5EA'),chip('待轉V2','#E8F1FB'),chip('V2完成','#E6F5EA'),chip('改圖／轉版中','#FFEFD5'),chip('V＝已完成　—＝未完成','#fff')].join('');
+  return `<b>${status?'狀態列顏色':'字卡顏色'}：</b>${status?st:cards}`;
+}
 function pidToolBar(){ return editMode?`<button class="tool ${markTool==='p:del'?'on':''}" style="background:#fff;color:#C0392B" onclick="markTool='p:del';render()" title="點字卡＝刪除這台機台（切給別家、不是我們做的）。刪除後重新匯入也不會加回來；右鍵取消選擇">🗑 刪除機台</button>
     <button class="tool ${showMarks?'on':''}" style="background:#fff" onclick="toggleMarks()" title="展開／收起：點字卡就改狀態">狀態變更 ${showMarks?'▴':'▾'}</button>${showMarks?`<span class="mk">`+PMARKS.map(([k,n,c])=>`<button class="tool ${markTool===k?'on':''}" style="background:${c}" onclick="markTool='${k}';render()">${n}</button>`).join('')+`</span>`:''}`:'' }
 function pidRemoved(){ const r=(S.pid&&S.pid.removed)||[]; return editMode&&r.length?`<div class="hint" style="margin:8px 0">已刪除（切給別家）：${r.map(x=>`${esc(x)} <a href="#" onclick="api({op:'pidRestore',name:'${esc(x)}'});return false">還原</a>`).join('　')}</div>`:'' }
@@ -742,7 +751,7 @@ let pidV='cols', pidQ='', pidF='todo', pidSF='all', pidSec='', pidWho='', pidSys
 const EQZ={'1':['A1','A12','3F'],'2':['A1','A12','3F'],'3':['A1','A12','5F'],'4':['A2','A12','3F'],'5':['A2','A12','3F'],'6':['A2','A12','5F'],L:['A3','A3','3F'],M:['A3','A3','5F'],P:['A3M2','A3','3F'],Q:['A3M2','A3','5F']};
 function eqZone(eq,t){const z=EQZ[(eq||'')[5]]; return z?{area:z[0],sec:z[1],fl:z[2]}:{area:'',sec:(t&&t.sec)||'',fl:''}}
 function pidMatch(t){const q=pidQ.trim().toLowerCase();return (!q||(t.eq+' '+t.micap).toLowerCase().includes(q))&&(!pidSec||eqZone(t.eq,t).sec===pidSec)}
-const pidSecBtns=()=>[['','全區'],['A12','A1A2'],['A3','A3']].map(([k,n])=>`<button class="tool ${pidSec===k?'on':''}" style="background:#fff" onclick="pidSec='${k}';render()">${n}</button>`).join('')
+const pidSecBtns=()=>fgrp('區域','sec',[['','全區'],['A12','A1A2'],['A3','A3／A3M2']].map(([k,n])=>`<button class="tool ${pidSec===k?'on':''}" style="background:#fff" onclick="pidSec='${k}';render()">${n}</button>`).join(''))
 function pidCardHtml(t){
   const late=!t.done&&t.urgent;
   const rows=t.dis?`${t.bs} 拆機（不派給 BG／SG）`:`${t.bs} ${fmt(t.pts)} 點${t.ptsTxt&&!t.dis?'（'+esc(t.ptsTxt)+'）':''}`;
@@ -810,11 +819,11 @@ function pidDelP(n){ if(confirm('刪除 '+n+'？他的工作會回到未分配�
 function renderPidStatus(){
   const P=S.pid; const keep=document.activeElement&&document.activeElement.id==='pq';
   if(!keep) el('tools').innerHTML=`<input id="pq" type="search" style="padding:5px 8px;border:1px solid #bbb;border-radius:6px;width:220px" placeholder="篩選：機台碼或 Micap" value="${esc(pidQ)}" oninput="pidQ=this.value;el('pstab').innerHTML=pidStRows()">
-   ${[['all','全部'],['todo','待繪製V0'],['v0','V0完成'],['v1','V1完成'],['v2w','待轉V2'],['v2d','V2完成'],['job','改圖／轉版中']].map(([k,n])=>`<button class="tool ${pidSF===k?'on':''}" style="background:#fff" onclick="pidSF='${k}';renderPidStatus()">${n}</button>`).join('')}
-   ${[['','全區'],['A12','A1A2'],['A3','A3']].map(([k,n])=>`<button class="tool ${pidSec===k?'on':''}" style="background:#fff" onclick="pidSec='${k}';renderPidStatus()">${n}</button>`).join('')}
-   ${[['','全系統'],['BG','BG'],['SG','SG'],['拆機','拆機']].map(([k,n])=>`<button class="tool ${pidSys===k?'on':''}" style="background:#fff" onclick="pidSys='${k}';renderPidStatus()">${n}</button>`).join('')}
-   <select style="padding:5px 8px;border:1px solid #bbb;border-radius:6px;background:#fff" onchange="pidWho=this.value;renderPidStatus()"><option value="">全部人員</option>${[...new Set([...(P.people||[]).map(p=>p.name),...P.status.flatMap(r=>[r.bgt,r.sgt]).map(f=>f&&(f.person||f.drawer)).filter(Boolean)])].map(n=>`<option ${pidWho===n?'selected':''}>${esc(n)}</option>`).join('')}<option value="__none" ${pidWho==='__none'?'selected':''}>（未指定）</option></select>
-   <span class="hint">${S.mode}｜所有機台的 P&ID 狀態（V0 草圖→V1 施工圖→V2 竣工圖），依 Move In 由新到舊。拖入「派工進度表」更新；灰底（不用畫）的不列出；黃底＝施工中、無底色＝待繪製 V0、已完工機台＝待轉 V2。</span>`;
+   ${fgrp('狀態','st',[['all','全部'],['todo','待繪製V0'],['v0','V0完成'],['v1','V1完成'],['v2w','待轉V2'],['v2d','V2完成'],['job','改圖／轉版中']].map(([k,n])=>`<button class="tool ${pidSF===k?'on':''}" style="background:#fff" onclick="pidSF='${k}';renderPidStatus()">${n}</button>`).join(''))}
+   ${fgrp('區域','sec',[['','全區'],['A12','A1A2'],['A3','A3／A3M2']].map(([k,n])=>`<button class="tool ${pidSec===k?'on':''}" style="background:#fff" onclick="pidSec='${k}';renderPidStatus()">${n}</button>`).join(''))}
+   ${fgrp('系統','sys',[['','全系統'],['BG','BG'],['SG','SG'],['拆機','拆機']].map(([k,n])=>`<button class="tool ${pidSys===k?'on':''}" style="background:#fff" onclick="pidSys='${k}';renderPidStatus()">${n}</button>`).join(''))}
+   ${fgrp('人員','who',`<select style="padding:5px 8px;border:1px solid #bbb;border-radius:6px;background:#fff" onchange="pidWho=this.value;renderPidStatus()"><option value="">全部人員</option>${[...new Set([...(P.people||[]).map(p=>p.name),...P.status.flatMap(r=>[r.bgt,r.sgt]).map(f=>f&&(f.person||f.drawer)).filter(Boolean)])].map(n=>`<option ${pidWho===n?'selected':''}>${esc(n)}</option>`).join('')}<option value="__none" ${pidWho==='__none'?'selected':''}>（未指定）</option></select>`)}
+   <span class="hint">${S.mode}｜V0 草圖→V1 施工圖→V2 竣工圖，依 Move In 由新到舊</span>`;
   el('main').innerHTML='<div class="page" style="max-width:none">'+pidRemoved()+'<table class="t pst" id="pstab">'+pidStRows()+'</table></div>';
 }
 const PIDST={todo:'<b style="color:#C0392B">待繪製 V0 草圖</b>',wip:'<span style="background:#FFF2CC;padding:1px 6px;border-radius:4px">施工中（V0 已畫，可能改 V1）</span>',v2:'待轉 V2 竣工圖',skip:'<span style="color:#888">不用畫（停工／切給別人）</span>'};
