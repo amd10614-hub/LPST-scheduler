@@ -921,6 +921,8 @@ func pidOp(o op) error {
 			}
 		}
 		proj.pidSync(time.Now())
+	case "pdfDir": // Name＝吋表 PDF 資料夾
+		proj.Config.PdfDir = strings.TrimSpace(strings.Trim(strings.TrimSpace(o.Name), `"`))
 	case "pidPts": // 手動改點數：Key＝機台碼、Name＝BG／SG、Text＝點數（空白＝改回管控表的值）
 		if o.Name != "BG" && o.Name != "SG" {
 			return fmt.Errorf("請指定 BG 或 SG")

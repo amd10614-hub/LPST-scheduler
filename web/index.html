@@ -166,6 +166,7 @@ header h1{margin-right:14px!important}
 .chip.wp{background:#fde2d4;border-color:#e8a07c;color:#8a3200;font-weight:700}
 #legend{flex:none;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:5px 20px;background:#fff;border-bottom:1px solid var(--line);font-size:12px}
 #legend{align-items:center}.fg{display:inline-flex;align-items:center;gap:4px;margin-right:10px;padding:2px 6px 2px 8px;border-left:4px solid var(--gc);background:var(--gl);border-radius:6px}.fgl{font-size:12px;font-weight:700;color:var(--gc);margin-right:2px}.fg .tool.on{border-color:var(--gc)!important;background:var(--gc)!important;color:#fff!important}
+#main .pcp{padding-top:0}.pcp .pc-h{display:flex;align-items:center;gap:6px;padding-right:84px;min-height:28px;flex-wrap:wrap}.pcp .pc-h .eq{font-size:18px;font-weight:800}.pcp .pc-m{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:15px}.pcp .pc-a{display:flex;gap:6px;margin-top:10px}.pcp .pc-a button{flex:1;padding:6px 4px;white-space:nowrap}.pcp .pc-d{margin-top:10px;font-size:12px;color:var(--mute);line-height:1.5}.pcp .pc-f{display:flex;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid #0000001a}.pcp .pc-f .sp{flex:1}.pcp .pc-f .nav{position:static;transform:none;width:26px;height:30px;flex:0 0 auto}.pcp .cpyp{padding:3px 10px;font-size:12px;white-space:nowrap}
 #legend b,#lgi b{color:var(--mute);font-weight:600;margin-right:2px}
 #legend i,#lgi i{font-style:normal;padding:1px 9px;border-radius:999px;border:1px solid #0002;color:#222}
 body.drop #main::after{content:"放開滑鼠：匯入工程管控表";position:absolute;inset:8px;border:3px dashed #2F5D9E;border-radius:14px;background:#2F5D9E22;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;color:#2F5D9E;z-index:30;pointer-events:none}
@@ -473,6 +474,17 @@ function pidToolBar(){ return editMode?`<button class="tool ${markTool==='p:del'
 function unitRemoved(){ const r=(S.removed||[]); return editMode&&r.length?`<div class="hint" style="margin:4px 0;flex-basis:100%">已刪除（切給別家）：${r.map(x=>`${esc(x.eq)} <a href="#" onclick="${x.snap?'':`if(!confirm('這台是舊版刪除的、沒有備份。還原後要重新匯入管控表或「＋ 新增機台」才會出現，要繼續嗎？'))return false;`}api({op:'restoreRemoved',name:'${esc(x.eq)}'});return false">還原</a>`).join('　')}</div>`:'' }
 function pidStale(){ const o={}; ((S.pid&&S.pid.list)||[]).forEach(t=>{ if(!t.done&&t.deadline&&dayDiff(t.deadline,today())>120) o[t.eq]=1 }); return Object.keys(o) }
 function pidFixYear(eqs){ const y=new Date().getFullYear()+1; if(confirm('把這些機台的 Move In 改成 '+y+' 年？\n\n'+eqs.join('、')+'\n\n（只改年份，月日不變；之後重新匯入也沿用。刪錯可按「恢復上一動」）')) api({op:'pidMoveYear',key:eqs.join(','),text:String(y)}) }
+async function pidCopyPdf(eq){
+  try{
+    let r=await fetch('/api/copypdf?eq='+encodeURIComponent(eq)); let j=await r.json();
+    if(j.error==='NODIR'){
+      if(!editMode){ toast('第一次使用要先指定吋表資料夾：請按右上角「編輯」，再按一次「複製吋表」輸入資料夾（只需一次）'); return }
+      const p=prompt('請貼上吋表 PDF 所在的資料夾路徑（只需設定一次，會存在資料檔，之後可到「設定」修改）：',''); if(!p) return;
+      await api({op:'pdfDir',name:p}); r=await fetch('/api/copypdf?eq='+encodeURIComponent(eq)); j=await r.json();
+    }
+    if(j.ok) toast('已複製 '+j.files.length+' 個 PDF：'+j.files.join('、')+'（可直接 Ctrl+V 貼上）'); else toast(j.error||'複製失敗')
+  }catch(e){ toast('複製失敗：'+e) }
+}
 let cutQ='';
 function cutBackPid(eq,bs){ if(!bs){api({op:'pidRestore',name:eq});return} if(confirm(eq+' '+bs+' 確認還是我們家做的？\n會回到 P&ID 排程與狀態，並從「切給別家」清單移除。')) api({op:'pidBack',key:eq+'|'+bs}) }
 function cutBackUnit(eq,micap,area){ tab=area&&area.startsWith('A3')?'A3':'A12'; render(); editUnit(null,null,{eq,micap}) }
@@ -780,10 +792,11 @@ function pidCardHtml(t){
   return `<div class="card" ${jbg?`style="background:${jbg}"`:''} draggable="${editMode&&!t.locked?'true':'false'}" data-key="${esc(t.key)}" ondragstart="dStart(event)" ondragend="dEnd(event)">
    <div class="due">${t.done?'<b>✔</b><small>&nbsp;</small>':`<b class="${late?'dOver':''}">${t.end?md(t.end):'—'}</b><small>${wd(t.end)}</small>`}</div>
    <div class="pages"><div class="track">
-    <div class="pg"><div class="r1"><span class="eq">${esc(t.eq)}</span> ${kdTag(t.kind)}${t.locked||editMode&&!t.done?`<button class="xbtn lk" style="float:right;${editMode?'':'pointer-events:none'}" onclick="api({op:'pidLock',key:'${esc(t.key)}',text:'${t.locked?'off':'on'}'})" title="${t.locked?'已鎖定（點一下解除）':'鎖定這筆'}">${lockSvg(t.locked?LOCKY:'#C3C7D0',16,!t.locked)}</button>`:''}</div>
-     <div class="pts">${rows}</div>${chips?`<div class="chips">${chips}</div>`:''}
-     ${t.job&&t.job!=='v0'?`<div class="ft" style="border:none;padding:0 0 4px"><button class="pri" ${pidPend(t.key,'pidJobDone')?'disabled':''} onclick="${editMode?`api({op:'pidJobDone',key:'${esc(t.key)}'})`:`pidReq('${esc(t.key)}','pidJobDone','${({v0r:'V0改圖',v1:'改圖轉V1',v2:'轉V2'})[t.job]}完成')`}" title="完成後從排程刪除，回到 P&ID 狀態打勾">${({v0r:'V0改圖',v1:'改圖轉V1',v2:'轉V2'})[t.job]}完成${pidPend(t.key,'pidJobDone')?'（待核准）':''}</button></div>`:`<div class="ft" style="border:none;padding:0 0 4px;gap:6px"><button class="${t.layoutOk?'pri':''}" ${!editMode&&(t.layoutOk||pidPend(t.key,'pidLayout'))?'disabled':''} onclick="${editMode?`api({op:'pidStep',key:'${esc(t.key)}',type:'layout',text:'${t.layoutOk?'off':'on'}'})`:`pidReq('${esc(t.key)}','pidLayout','排點完成')`}" title="${editMode?'排點完成（再按一次取消）':'送出請求，編輯者核准後才生效'}">${t.layoutOk?'✔ ':''}排點完成${!editMode&&pidPend(t.key,'pidLayout')?'（待核准）':''}</button><button class="${t.drawOk?'pri':''}" ${!editMode&&(t.drawOk||pidPend(t.key,'pidDraw'))?'disabled':''} onclick="${editMode?`api({op:'pidStep',key:'${esc(t.key)}',type:'draw',text:'${t.drawOk?'off':'on'}'})`:`pidReq('${esc(t.key)}','pidDraw','單線圖完成')`}" title="${editMode?'單線圖（V0 草圖）完成（再按一次取消）':'送出請求，編輯者核准後才生效'}">${t.drawOk?'✔ ':''}單線圖完成${!editMode&&pidPend(t.key,'pidDraw')?'（待核准）':''}</button></div>`}
-     <div class="ft"><span class="dl">${dl}</span><span class="sp"></span><button class="nav" onclick="pgTo('${esc(t.key)}',1)" title="看更多">${RIGHT}</button></div></div>
+    <div class="pg pcp"><div class="pc-h"><span class="eq">${esc(t.eq)}</span>${kdTag(t.kind)}</div>
+     <div class="pc-m"><b>${rows}</b>${chips}</div>
+     <div class="pc-a">${t.job&&t.job!=='v0'?`<button class="pri" ${pidPend(t.key,'pidJobDone')?'disabled':''} onclick="${editMode?`api({op:'pidJobDone',key:'${esc(t.key)}'})`:`pidReq('${esc(t.key)}','pidJobDone','${({v0r:'V0改圖',v1:'改圖轉V1',v2:'轉V2'})[t.job]}完成')`}" title="完成後從排程刪除，回到 P&ID 狀態打勾">${({v0r:'V0改圖',v1:'改圖轉V1',v2:'轉V2'})[t.job]}完成${pidPend(t.key,'pidJobDone')?'（待核准）':''}</button>`:`<button class="${t.layoutOk?'pri':''}" ${!editMode&&(t.layoutOk||pidPend(t.key,'pidLayout'))?'disabled':''} onclick="${editMode?`api({op:'pidStep',key:'${esc(t.key)}',type:'layout',text:'${t.layoutOk?'off':'on'}'})`:`pidReq('${esc(t.key)}','pidLayout','排點完成')`}" title="${editMode?'排點完成（再按一次取消）':'送出請求，編輯者核准後才生效'}">${t.layoutOk?'✔ ':''}排點完成${!editMode&&pidPend(t.key,'pidLayout')?'（待核准）':''}</button><button class="${t.drawOk?'pri':''}" ${!editMode&&(t.drawOk||pidPend(t.key,'pidDraw'))?'disabled':''} onclick="${editMode?`api({op:'pidStep',key:'${esc(t.key)}',type:'draw',text:'${t.drawOk?'off':'on'}'})`:`pidReq('${esc(t.key)}','pidDraw','單線圖完成')`}" title="${editMode?'單線圖（V0 草圖）完成（再按一次取消）':'送出請求，編輯者核准後才生效'}">${t.drawOk?'✔ ':''}單線圖完成${!editMode&&pidPend(t.key,'pidDraw')?'（待核准）':''}</button>`}</div>
+     <div class="pc-d">${dl}</div>
+     <div class="pc-f"><button class="cpyp" onclick="pidCopyPdf('${esc(t.eq)}')" title="把資料夾裡檔名含 ${esc(t.eq)} 的吋表 PDF 複製到剪貼簿（可直接 Ctrl+V 貼上）">📄 複製吋表</button><span class="sp"></span>${t.locked||editMode&&!t.done?`<button class="xbtn lk" style="${editMode?'':'pointer-events:none'}" onclick="api({op:'pidLock',key:'${esc(t.key)}',text:'${t.locked?'off':'on'}'})" title="${t.locked?'已鎖定（點一下解除）':'鎖定這筆'}">${lockSvg(t.locked?LOCKY:'#C3C7D0',16,!t.locked)}</button>`:''}<button class="nav" onclick="pgTo('${esc(t.key)}',1)" title="看更多">${RIGHT}</button></div></div>
     <div class="pg"><div class="r1"><span class="eq">${esc(t.eq)}</span></div>
      ${t.start&&!t.done?`<div class="kv"><span>繪製期間</span><b>${md(t.start)} ~ ${md(t.end)}</b></div>`:''}
      ${t.micap?`<div class="kv"><span>Micap</span><b>${esc(t.micap)}</b></div>`:''}
@@ -1061,6 +1074,7 @@ function openSettings(){
   const c=S.config, d=el('dlg');
   d.innerHTML=`<h2>設定</h2><div class="grid">
    <label>排程起始日</label><div><input type="date" id="c_start" value="${esc(c.startDate)}"><div class="hint" style="margin-top:3px">不設定（清空）＝接續原有排程，已排好的日期不變</div></div>
+   <label>吋表 PDF 資料夾</label><div><input type="text" id="c_pdf" value="${esc(c.pdfDir||'')}" style="width:100%" placeholder="P&ID 字卡「複製吋表」要找 PDF 的資料夾"></div>
    <label>主辦催繳＝Turn Over＋</label><input type="number" id="c_turn" value="${c.turnDays}"><label>假日（每行一天）</label><textarea id="c_hol" rows="6">${esc(c.holidays.join('\n'))}</textarea>
    <label>點數區間表<br><span class="hint">每行：點數,BG天,SG天</span></label><textarea id="c_tab" rows="6">${esc(c.table.map(b=>[b.min,b.bg,b.sg].join(',')).join('\n'))}</textarea>
    <label>新人派工上限<br><span class="hint">每行：未滿幾個月,單台點數上限</span></label><textarea id="c_nb" rows="3">${esc((c.newbie||[]).map(t=>t.months+','+t.max).join('\n'))}</textarea>
@@ -1069,11 +1083,11 @@ function openSettings(){
    <label>舊機台色（點數照算）</label><textarea id="c_oc" rows="4">${esc(c.oldColorList.join('\n'))}</textarea></div>
   <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="c_ok">儲存</button></div>`;
   d.showModal();
-  el('c_ok').onclick=()=>{
+  el('c_ok').onclick=async()=>{
     const lines=id=>el(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
     const table=lines('c_tab').map(l=>{const p=l.split(',').map(Number);return {min:p[0],bg:p[1],sg:p[2]}}).filter(b=>!isNaN(b.min)&&!isNaN(b.bg)&&!isNaN(b.sg)).sort((a,b)=>a.min-b.min);
     const config={pidBands:S.config.pidBands,pidDays:S.config.pidDays,pidV2From:S.config.pidV2From,startDate:el('c_start').value,turnDays:parseInt(el('c_turn').value)||14,holidays:lines('c_hol'),table,fsrList:lines('c_fsr'),oldList:lines('c_old'),oldColorList:lines('c_oc'),newbie:lines('c_nb').map(l=>{const p=l.split(',').map(Number);return {months:p[0],max:p[1]}}).filter(t=>t.months>0&&t.max>0).sort((a,b)=>a.months-b.months)};
-    el('dlg').close(); api({op:'config',config});
+    const pdf=el('c_pdf').value.trim(); el('dlg').close(); await api({op:'config',config}); if(pdf!==(S.config.pdfDir||'')) api({op:'pdfDir',name:pdf});
   };
 }
 load();

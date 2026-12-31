@@ -14,6 +14,7 @@ type Band struct {
 }
 
 type Config struct {
+	PdfDir       string    `json:"pdfDir"` // 吋表 PDF 所在資料夾（只存在資料檔，不寫進程式）
 	StartDate    string    `json:"startDate"`
 	BaseStart    string    `json:"baseStart"` // 起始日留白時，接續原有排程所用的基準日
 	Holidays     []string  `json:"holidays"`

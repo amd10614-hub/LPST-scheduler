@@ -930,7 +930,7 @@ func apply(o op) error {
 		if b != nil {
 			b.Joined = o.Joined
 		}
-	case "pidAssign", "pidJob", "pidJobDone", "pidStep", "pidSetKind", "pidDrawer", "pidLock", "pidLockCol", "pidStop", "pidMoveYear", "pidBack", "pidSetScope", "pidRemove", "pidRestore", "pidPts", "pidDone", "pidAddPerson", "pidDelPerson", "pidAuto":
+	case "pidAssign", "pidJob", "pidJobDone", "pidStep", "pidSetKind", "pidDrawer", "pidLock", "pidLockCol", "pidStop", "pdfDir", "pidMoveYear", "pidBack", "pidSetScope", "pidRemove", "pidRestore", "pidPts", "pidDone", "pidAddPerson", "pidDelPerson", "pidAuto":
 		return pidOp(o)
 	case "remove":
 		if u := proj.Units[o.Key]; u != nil && u.Eq != "" {
@@ -1016,6 +1016,7 @@ func apply(o op) error {
 		if o.Config != nil {
 			old := proj.Config
 			proj.Config = *o.Config
+			proj.Config.PdfDir = old.PdfDir
 			if proj.Config.StartDate == "" { // 留白＝接續原有排程（沿用先前的起始日）
 				proj.Config.BaseStart = old.StartDate
 				if proj.Config.BaseStart == "" {
@@ -1214,6 +1215,7 @@ func main() {
 		}
 		jsonOut(w, map[string]interface{}{"state": buildState()})
 	})
+	mux.HandleFunc("/api/copypdf", handleCopyPdf)
 	mux.HandleFunc("/api/ctl", func(w http.ResponseWriter, r *http.Request) { // 依機台碼／Micap 查管控表
 		mu.Lock()
 		defer mu.Unlock()
