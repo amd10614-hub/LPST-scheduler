@@ -452,6 +452,7 @@ function colHtml(b){
     </div>
     ${isPool?'':`<div class="sub">${b.joined?`<span class="chip w">新人</span> 初繪日 ${esc(b.joined)}`:'<span class="hint">非新人</span>'}
       <a href="#" onclick="setJoined('${b.sec}','${esc(b.name)}','${esc(b.joined||'')}');return false">${b.joined?'修改':'設為新人'}</a>
+      ${b.away?`<br><span class="chip w">支援中</span> 他在 ${SECN[b.away]||b.away} 支援，這裡暫停排程`:''}
       ${b.home?`<br><span class="chip w">支援中</span> 本區沒有晚交就回 ${SECN[b.home]||b.home}｜<a href="#" onclick="setSupport('${b.sec}','${esc(b.name)}','');return false">取消支援</a>`:`<a href="#" onclick="setSupport('${b.sec}','${esc(b.name)}','${b.sec==='A12'?'A3':'A12'}');return false" title="標成支援：這區沒有晚交時，自動回原本區域並刪掉這區的欄位">設為支援</a>`}
       ${b.limit?`<br><b style="color:#B4410A">第 ${b.month+1} 個月｜單台上限 ${b.limit} 點</b>`:(b.joined?'<br><span class="ok">已滿期，無上限</span>':'')}</div>`}
     ${isPool?`<div class="sub">${b.n} 筆｜共 ${fmt(b.gen+b.fsr)} 點（一般 ${fmt(b.gen)}＋FSR ${fmt(b.fsr)}）｜舊機台／退圖 ${fmt(b.old)} 點不計</div>`:(()=>{const l=[...b.units].reverse().find(u=>(u.hasDelay||u.turn)&&u.end);return `<div class="sub">請款機台預完日：<b>${l?md(l.end):'—'}</b></div>`})()}

@@ -279,6 +279,19 @@ type unitView struct {
 	Block    string  `json:"block"`
 }
 
+// supportAway：這個人目前在別的區域「支援中」，原本的區域（b）就不能再幫他排程。回傳錯誤訊息，空白＝可以排。
+func (p *Project) supportAway(b *Block) string {
+	if b == nil || b.Name == "" {
+		return ""
+	}
+	for _, x := range p.Blocks {
+		if x != b && x.Name == b.Name && x.Home == b.Sec && x.Sec != b.Sec {
+			return fmt.Sprintf("%s 目前在 %s 支援中，%s 不能再幫他排程（要先到 %s 取消支援）", b.Name, secName(x.Sec), secName(b.Sec), secName(x.Sec))
+		}
+	}
+	return ""
+}
+
 func (p *Project) limitErr(b *Block, u *Unit) string {
 	if b == nil || u == nil {
 		return ""
@@ -291,6 +304,7 @@ func (p *Project) limitErr(b *Block, u *Unit) string {
 }
 
 type blockView struct {
+	Away   string     `json:"away"` // 他正在別區支援中（這裡暫停排程）：別區代號
 	Home   string     `json:"home"`
 	Joined string     `json:"joined"`
 	Limit  float64    `json:"limit"`
@@ -322,7 +336,13 @@ func buildState() map[string]interface{} {
 			}
 			b.Order = append(d, w...)
 		}
-		v := blockView{Home: b.Home, Sec: b.Sec, Name: b.Name, Start: b.Start, Joined: b.Joined, Units: []unitView{}}
+		away := ""
+		for _, x := range proj.Blocks {
+			if x != b && x.Name == b.Name && b.Name != "" && x.Home == b.Sec && x.Sec != b.Sec {
+				away = x.Sec
+			}
+		}
+		v := blockView{Away: away, Home: b.Home, Sec: b.Sec, Name: b.Name, Start: b.Start, Joined: b.Joined, Units: []unitView{}}
 		v.Limit, v.Month = proj.Config.newbieMax(b.Joined, time.Now())
 		v.N, v.Gen, v.Fsr, v.Old = proj.blockStats(b)
 		for _, k := range b.Order {
@@ -520,6 +540,9 @@ func apply(o op) error {
 		tb := proj.ensureBlock(parts[0], parts[1])
 		if from == tb {
 			return nil
+		}
+		if e := proj.supportAway(tb); e != "" {
+			return fmt.Errorf("%s", e)
 		}
 		if e := proj.limitErr(tb, u); e != "" && !o.Force {
 			return fmt.Errorf("%s", e)
@@ -779,6 +802,9 @@ func apply(o op) error {
 				b = tb
 			}
 		}
+		if e := proj.supportAway(b); e != "" {
+			return fmt.Errorf("%s", e)
+		}
 		stamp := time.Now().Format("2006-01-02 15:04")
 		if o.Name != "" && len(u.Rows) > 1 {
 			idx := -1
@@ -826,6 +852,10 @@ func apply(o op) error {
 		n.Key = key
 		proj.Units[key] = n
 		b := proj.ensureBlock(o.Sec, o.Name)
+		if e := proj.supportAway(b); e != "" {
+			delete(proj.Units, key)
+			return fmt.Errorf("%s", e)
+		}
 		if e := proj.limitErr(b, n); e != "" && !o.Force {
 			delete(proj.Units, key)
 			return fmt.Errorf("%s", e)
@@ -1497,7 +1527,7 @@ func assignPool(sec string, wip bool) {
 	for _, k := range keys {
 		best, bestEnd := (*Block)(nil), "9999"
 		for _, b := range proj.Blocks {
-			if b.Sec != sec || b.Name == "" || isExamPerson(b.Name) || proj.limitErr(b, proj.Units[k]) != "" {
+			if b.Sec != sec || b.Name == "" || isExamPerson(b.Name) || proj.supportAway(b) != "" || proj.limitErr(b, proj.Units[k]) != "" {
 				continue
 			}
 			place(b, k)
