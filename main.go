@@ -656,6 +656,25 @@ func apply(o op) error {
 				At: time.Now().Format("2006-01-02 15:04"), Status: "待處理"})
 			break
 		}
+		if o.Type == "pidLayout" || o.Type == "pidDraw" || o.Type == "pidJobDone" { // P&ID 完成：等編輯者核准才生效
+			t := proj.Pid[o.Key]
+			if t == nil {
+				return fmt.Errorf("找不到這筆工作")
+			}
+			by := strings.TrimSpace(o.By)
+			if by == "" {
+				return fmt.Errorf("請填寫你的名字")
+			}
+			for _, q := range proj.Requests {
+				if q.Status == "待處理" && q.Key == o.Key && q.Type == o.Type {
+					return fmt.Errorf("已經有相同的請求在等待處理")
+				}
+			}
+			proj.Seq++
+			proj.Requests = append(proj.Requests, Request{ID: fmt.Sprintf("r%d", proj.Seq), Type: o.Type, Key: o.Key, Eq: t.Eq + " " + t.BS,
+				From: "pid", Reason: strings.TrimSpace(o.Reason), By: by, At: time.Now().Format("2006-01-02 15:04"), Status: "待處理"})
+			break
+		}
 		u := proj.Units[o.Key]
 		if u == nil {
 			return fmt.Errorf("找不到機台")
@@ -693,7 +712,15 @@ func apply(o op) error {
 		}
 		if o.Op == "approveReq" {
 			var e error
-			if q.Type == "addPerson" || q.Type == "delPerson" {
+			if q.Type == "pidLayout" || q.Type == "pidDraw" {
+				tp := "layout"
+				if q.Type == "pidDraw" {
+					tp = "draw"
+				}
+				e = apply(op{Op: "pidStep", Key: q.Key, Type: tp, Text: "on"})
+			} else if q.Type == "pidJobDone" {
+				e = apply(op{Op: "pidJobDone", Key: q.Key})
+			} else if q.Type == "addPerson" || q.Type == "delPerson" {
 				sp := strings.SplitN(q.To, "|", 2)
 				e = apply(op{Op: q.Type, Sec: sp[0], Name: sp[1], Joined: q.Joined})
 			} else if q.Type == "transfer" {

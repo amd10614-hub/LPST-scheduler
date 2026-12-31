@@ -205,7 +205,27 @@ func pidKindOK(kind string, t *PidTask) bool {
 	if t.Dis {
 		return kind == "拆機"
 	}
+	switch kind {
+	case "BG-A1A2":
+		return t.BS == "BG" && pidZoneSec(t.Eq, t.Sec) == "A12"
+	case "BG-A3":
+		return t.BS == "BG" && pidZoneSec(t.Eq, t.Sec) == "A3"
+	}
 	return kind == t.BS
+}
+
+// 依機台碼第 6 碼判斷區域：1–6＝A1A2，L／M／P／Q＝A3（含 A3M2）；其他用管控表的區域
+func pidZoneSec(eq, fallback string) string {
+	r := []rune(eq)
+	if len(r) >= 6 {
+		switch r[5] {
+		case '1', '2', '3', '4', '5', '6':
+			return "A12"
+		case 'L', 'M', 'P', 'Q':
+			return "A3"
+		}
+	}
+	return fallback
 }
 
 func (c *Config) pidBands() []PidBand {
@@ -900,8 +920,8 @@ func pidOp(o op) error {
 		}
 		proj.PidKind[n] = o.Type
 	case "pidSetKind": // 改人員負責 BG／SG（空白＝都可以）；已分配但不符的工作回到未分配
-		if o.Type != "" && o.Type != "BG" && o.Type != "SG" && o.Type != "拆機" {
-			return fmt.Errorf("類別只能是 BG、SG 或 拆機")
+		if o.Type != "" && o.Type != "BG" && o.Type != "BG-A1A2" && o.Type != "BG-A3" && o.Type != "SG" && o.Type != "拆機" {
+			return fmt.Errorf("類別只能是 BG、BG-A1A2、BG-A3、SG 或 拆機")
 		}
 		if proj.PidKind == nil {
 			proj.PidKind = map[string]string{}
