@@ -442,12 +442,12 @@ function colHtml(b){
   const cards=b.units.map((u,i)=>cardHtml(u,i,b,opts)).join('');
   return `<div class="col ${isPool?'pool':''}" data-id="${esc(b.sec+'|'+b.name)}">
     <div class="hd"><h3>${isPool?'未分配':esc(b.name)}</h3>
-    ${isPool?'':`${b.joined?`<span class="hint">起始</span><input type="date" value="${esc(b.start||'')}" onchange="api({op:'setStart',sec:'${b.sec}',name:'${esc(b.name)}',start:this.value})" title="空白＝用設定裡的排程起始日">`:''}
+    ${isPool?'':`
     <button onclick="api({op:'autosort',sec:'${b.sec}',name:'${esc(b.name)}'})">自動排序</button>
     <button class="xbtn lk" onclick="api({op:'lockBlock',sec:'${b.sec}',name:'${esc(b.name)}',joined:'${b.units.length&&b.units.every(x=>x.locked)?'off':'on'}'})" title="${b.units.length&&b.units.every(x=>x.locked)?'解除整個排程的鎖定':'鎖定整個排程（自動排序不會動）'}" style="margin-left:auto;font-size:15px">${lockSvg(b.units.length&&b.units.every(x=>x.locked)?LOCKY:'#C3C7D0',18,!(b.units.length&&b.units.every(x=>x.locked)))}</button><button class="xbtn" style="margin-left:0" onclick="delPerson('${b.sec}','${esc(b.name)}')" title="刪除 ${esc(b.name)}">✕</button>`}
     </div>
-    ${isPool?'':`<div class="sub">${b.joined?`<span class="chip w">新人</span> 到職 ${esc(b.joined)}`:'<span class="hint">非新人</span>'}
-      <a href="#" onclick="setJoined('${b.sec}','${esc(b.name)}','${esc(b.joined||'')}');return false">${b.joined?'修改':'設為新人'}</a>
+    ${isPool?'':`<div class="sub">${b.joined?`初繪日 ${esc(b.joined)}`:''}
+      <a href="#" onclick="setJoined('${b.sec}','${esc(b.name)}','${esc(b.joined||'')}');return false">${b.joined?'修改':'設定初繪日'}</a>
       ${b.home?`<br><span class="chip w">支援中</span> 本區沒有晚交就回 ${SECN[b.home]||b.home}｜<a href="#" onclick="setSupport('${b.sec}','${esc(b.name)}','');return false">取消支援</a>`:`<a href="#" onclick="setSupport('${b.sec}','${esc(b.name)}','${b.sec==='A12'?'A3':'A12'}');return false" title="標成支援：這區沒有晚交時，自動回原本區域並刪掉這區的欄位">設為支援</a>`}
       ${b.limit?`<br><b style="color:#B4410A">第 ${b.month+1} 個月｜單台上限 ${b.limit} 點</b>`:(b.joined?'<br><span class="ok">已滿期，無上限</span>':'')}</div>`}
     ${isPool?`<div class="sub">${b.n} 筆｜共 ${fmt(b.gen+b.fsr)} 點（一般 ${fmt(b.gen)}＋FSR ${fmt(b.fsr)}）｜舊機台 ${fmt(b.old)} 點不計</div>`:(()=>{const l=[...b.units].reverse().find(u=>(u.hasDelay||u.turn)&&u.end);return `<div class="sub">請款機台預完日：<b>${l?md(l.end):'—'}</b></div>`})()}
@@ -584,7 +584,7 @@ function reqPanel(){
   const rs=(S.requests||[]).filter(r=>r.status==='待處理');
   return `<div id="reqp" class="lsec ${npClosed?'closed':''}">${noticePanel()}<h3 style="margin-top:14px">變更請求 <span class="chip w">${rs.length}</span></h3>`+
    (rs.length?rs.map(r=>`<div class="rq"><div><b>${r.type==='addPerson'||r.type==='delPerson'?(SECN[r.to.split('|')[0]]||''):esc(r.eq)}</b></div>
-     <div class="rqd">${r.type==='addPerson'?`新增人員：<b>${esc(r.eq)}</b>${r.joined?`（新人，到職 ${esc(r.joined)}）`:''}`:r.type==='delPerson'?`刪除人員：<b>${esc(r.eq)}</b>`:r.type==='transfer'?`換人：${esc(blkName(r.from))} → <b>${esc(blkName(r.to))}</b>`:`改順序：${esc(blkName(r.from))} 第 ${(()=>{const b=S.blocks.find(x=>x.sec+'|'+x.name===r.from);const i=b?b.units.findIndex(x=>x.key===r.key):-1;return i<0?'?':i+1})()} 位 → 第 ${r.index+1} 位`}</div>
+     <div class="rqd">${r.type==='addPerson'?`新增人員：<b>${esc(r.eq)}</b>${r.joined?`（新人，初繪日 ${esc(r.joined)}）`:''}`:r.type==='delPerson'?`刪除人員：<b>${esc(r.eq)}</b>`:r.type==='transfer'?`換人：${esc(blkName(r.from))} → <b>${esc(blkName(r.to))}</b>`:`改順序：${esc(blkName(r.from))} 第 ${(()=>{const b=S.blocks.find(x=>x.sec+'|'+x.name===r.from);const i=b?b.units.findIndex(x=>x.key===r.key):-1;return i<0?'?':i+1})()} 位 → 第 ${r.index+1} 位`}</div>
      <div class="rqd">請求者：<b>${esc(r.by)}</b>｜${esc(r.at.slice(5))}</div>
      <div class="rqd">原因：${r.reason?esc(r.reason):'<span class="hint">（未填）</span>'}</div>
      <div class="bt"><button class="pri" onclick="api({op:'approveReq',id:'${r.id}'})">核准</button><button onclick="api({op:'rejectReq',id:'${r.id}'})">退回</button></div></div>`).join(''):'<div class="hint" style="padding:8px">目前沒有待處理的請求</div>')+`</div>`;
@@ -652,7 +652,7 @@ function renderRules(){
   <li><b>工程管控表：</b>把「后里美光-工程管控表」拖進視窗（或 更多 → 匯入工程管控表）。排程裡已有的機台不動；其餘（有 BG／SG 點數、Turn Over 晚於指定日期）進「未分配」。主機台配管＋測試都 100% ＝完工，可自動分配或拖給人員；未完工的淡化鎖定，不能拖也不能改。</li>
   <li><b>點數：</b>區塊點數＝一般＋FSR（FSR 另列）；舊機台的點數不計。</li>
   <li><b>顏色（依竣工圖說明）：</b>淡藍＝自主驗證、淡橘＝總套驗證中、淡紫＝退圖、淡黃＝主辦催圖、淡綠＝舊機台、粉紅＝FSR、灰＝職等考機台；預計繳交日：亮黃底＝已逾期、紅字＝今天到期、藍字＝本週要交。</li>
-  <li><b>新人派工：</b>設有「新人到職日」的人，依到職月數限制單台點數：${c.newbie.map(t=>`未滿 ${t.months} 個月 ${t.max} 點以下`).join('；')}；滿期後不限。拖曳換人或新增機台超過上限時會先提醒（可選擇仍要派）；「自動分配」會直接跳過超過上限的新人。</li>
+  <li><b>新人派工：</b>設有「初繪日」的人，依初繪日起算月數限制單台點數：${c.newbie.map(t=>`未滿 ${t.months} 個月 ${t.max} 點以下`).join('；')}；滿期後不限。拖曳換人或新增機台超過上限時會先提醒（可選擇仍要派）；「自動分配」會直接跳過超過上限的新人。</li>
   <li><b>鎖定：</b>編輯模式按「🔒 鎖定」再點字卡（或人員標題的 🔓／🔒 一次鎖整個人）。鎖定的機台會固定目前的期間與位置，按「自動排序」不會動它，狀態（自主驗證、退圖、主辦催圖…）也一併鎖住不能改，其餘機台在剩下的位置裡排序。再點一次解除。</li>
   <li><b>自動分配：</b>「未分配」的機台，逐台分給「加到最後後最早做完」的人。</li></ol>
   <h3>點數區間表（天數）</h3>
@@ -664,9 +664,9 @@ function addPerson(){
   const d=el('dlg'); const who=localStorage.getItem('who')||'';
   d.innerHTML=`<h2>新增人員（${SECN[tab]}）</h2><div class="grid" style="grid-template-columns:110px 1fr">
    <label>姓名</label><input type="text" id="ap_n">
-   <label>新人到職日</label><input type="date" id="ap_j">
+   <label>初繪日</label><input type="date" id="ap_j">
    ${editMode?'':`<label>你的名字</label><input type="text" id="ap_by" value="${esc(who)}"><label>原因（選填）</label><input type="text" id="ap_r">`}</div>
-   <div class="hint" style="margin-top:8px">是新人才填到職日；${S.config.newbie.map(t=>`未滿 ${t.months} 個月 ${t.max} 點以下`).join('、')}。${editMode?'':'<br>一般模式會送出請求，由編輯者核准後才生效。'}</div>
+   <div class="hint" style="margin-top:8px">是新人才填初繪日；${S.config.newbie.map(t=>`未滿 ${t.months} 個月 ${t.max} 點以下`).join('、')}。${editMode?'':'<br>一般模式會送出請求，由編輯者核准後才生效。'}</div>
    <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="ap_ok">${editMode?'新增':'送出請求'}</button></div>`;
   d.showModal(); el('ap_n').focus();
   el('ap_ok').onclick=async()=>{const n=el('ap_n').value.trim(); if(!n){toast('請輸入姓名');return}
@@ -747,7 +747,7 @@ function setSupport(sec,name,home){
 }
 function setJoined(sec,name,cur){
   const d=el('dlg');
-  d.innerHTML=`<h2>${esc(name)} 新人到職日</h2><div class="grid" style="grid-template-columns:110px 1fr"><label>到職日</label><input type="date" id="sj" value="${cur}"></div>
+  d.innerHTML=`<h2>${esc(name)} 初繪日</h2><div class="grid" style="grid-template-columns:110px 1fr"><label>初繪日</label><input type="date" id="sj" value="${cur}"></div>
    <div class="hint" style="margin-top:8px">清空＝不是新人（不受上限限制）。</div>
    <div class="foot"><button onclick="el('dlg').close()">取消</button><button class="pri" id="sj_ok">儲存</button></div>`;
   d.showModal(); el('sj_ok').onclick=()=>{d.close();api({op:'setJoined',sec,name,joined:el('sj').value})};
@@ -898,7 +898,7 @@ function buildDeck(){
   const people=S.blocks.filter(b=>b.name!=='');
   slides.push(...tableSlides({title:'人員總表',meta:'共 '+people.length+' 人｜'+people.reduce((a,b)=>a+b.units.length,0)+' 台（未交付）',perPage:12,
     cols:[['區域',1.3,'c'],['人員',1.7,'l'],['台數',1,'c'],['總點數',1.4,'c'],['一般點數',1.4,'c'],['FSR 點數',1.4,'c'],['最晚完成',1.5,'c'],['新人',2.8,'l']],
-    rows:people.map(b=>({cells:[cell(SECN[b.sec]),cell(b.name),cell(b.units.length),cell(fmt(b.gen+b.fsr)),cell(fmt(b.gen)),cell(fmt(b.fsr)),cell(b.finish?md(b.finish):''),cell(b.joined?`到職 ${b.joined}${b.limit?'（單台上限 '+b.limit+' 點）':''}`:'')]}))}));
+    rows:people.map(b=>({cells:[cell(SECN[b.sec]),cell(b.name),cell(b.units.length),cell(fmt(b.gen+b.fsr)),cell(fmt(b.gen)),cell(fmt(b.fsr)),cell(b.finish?md(b.finish):''),cell(b.joined?`初繪日 ${b.joined}${b.limit?'（單台上限 '+b.limit+' 點）':''}`:'')]}))}));
   // 每人
   const mcols=[['順序',.4,'c'],['狀態',1.05,'c'],['機台EQ',1.5,'l'],['Micap',1.05,'c'],['位置',.85,'c'],['BG／SG 點數',1.3,'l'],['合計',.5,'c'],['ISO',.8,'c'],['繪製期間',1.2,'c'],['預計繳交',.9,'c'],['主辦催繳',1.4,'c'],['備註',1.55,'l']];
   const mrow=(u,i,noDue)=>{
@@ -910,7 +910,7 @@ function buildDeck(){
   people.forEach(b=>{
     if(!b.units.length) return;
     const doneU=b.units.filter(u=>u.prog!=='wip'), wipU=b.units.filter(u=>u.prog==='wip');
-    const meta=`${SECN[b.sec]}｜共 ${b.units.length} 台｜${fmt(b.gen+b.fsr)} 點｜最晚完成 ${b.finish?md(b.finish):'—'}${b.joined?'｜新人（到職 '+b.joined+'）':''}`;
+    const meta=`${SECN[b.sec]}｜共 ${b.units.length} 台｜${fmt(b.gen+b.fsr)} 點｜最晚完成 ${b.finish?md(b.finish):'—'}${b.joined?'｜新人（初繪日 '+b.joined+'）':''}`;
     const grp=(list,start,tag,color,m)=>{
       if(!list.length) return;
       const noIso=list.map((u,i)=>u.iso==='無'?(start+i+1):null).filter(x=>x);
