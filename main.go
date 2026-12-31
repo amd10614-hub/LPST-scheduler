@@ -364,6 +364,7 @@ type op struct {
 	By     string          `json:"by"`
 	Ver    string          `json:"ver"`
 	Text   string          `json:"text"`
+	Keys   []string        `json:"keys"`
 }
 
 func sortKey(p *Project, u *Unit) (int, int, string) {
@@ -709,6 +710,20 @@ func apply(o op) error {
 		u.ISO, u.ISODue = o.Joined, ""
 		if o.Joined == "無" {
 			u.ISODue = o.Date
+		}
+	case "setIsoBatch": // 批量設定 ISO 圖狀態（o.Keys；o.Joined＝有／無／空＝待確認；o.Date＝無的預計交付日）
+		n := 0
+		for _, k := range o.Keys {
+			if u := proj.Units[k]; u != nil {
+				u.ISO, u.ISODue = o.Joined, ""
+				if o.Joined == "無" {
+					u.ISODue = o.Date
+				}
+				n++
+			}
+		}
+		if n == 0 {
+			return fmt.Errorf("沒有選到機台")
 		}
 	case "deliver": // 已交付 → 自主驗證（留在原頁面，不移到已完成）
 		u := proj.Units[o.Key]

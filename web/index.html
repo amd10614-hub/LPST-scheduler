@@ -361,6 +361,7 @@ function render(){
   el('tools').innerHTML=(editMode?`<button onclick="api({op:'undo'})" ${S.undo?'':'disabled'} title="恢復上一個動作">↶ 恢復上一動</button>
     <button class="tool ${markTool==='lock'?'on':''}" style="background:#fff" onclick="markTool='lock';render()" title="點字卡＝鎖定／解除排程；鎖定的機台自動排序不會動它">${lockSvg(LOCKY,15)} 鎖定排程</button>
     <button class="tool ${markTool==='lockstatus'?'on':''}" style="background:#fff" onclick="markTool='lockstatus';render()" title="點字卡＝鎖定／解除狀態；鎖定狀態的機台不能被改狀態">${lockSvg(LOCKP,15)} 鎖定狀態</button>
+    <button class="tool" style="background:#fff" onclick="isoBatch()" title="一次設定很多台的 ISO 有／無與預計交付日">ISO 批量設定</button>
     <button class="tool ${markTool==='del'?'on':''}" style="background:#fff;color:#C0392B" onclick="markTool='del';render()" title="點字卡＝刪除這台機台（會先確認；右鍵取消選擇）。刪除後匯入管控表也不會再自動加回來">🗑 刪除機台</button>
     <button class="tool ${showMarks?'on':''}" style="background:#fff" onclick="toggleMarks()" title="展開／收起：自主驗證、總套驗證中、退圖、主辦催圖…等狀態">狀態變更 ${showMarks?'▴':'▾'}</button>
     ${showMarks?`<span class="mk">`+MARKS.map(([k,n,c])=>`<button class="tool ${markTool===k?'on':''}" style="background:${c}" onclick="markTool='${k}';render()">${n}</button>`).join('')+`</span>`:''}
@@ -533,6 +534,25 @@ function isoCheck(){
 }
 async function isoGot(key){await api({op:'setIso',key,joined:'有',date:''}); isoCheck()}
 async function isoLater(key,date){if(!date){toast('請選下一個預計收到日');return} await api({op:'setIso',key,joined:'無',date}); isoCheck()}
+function prev25(){const t=new Date(); let m=t.getMonth(); if(t.getDate()<25) m--; const x=new Date(t.getFullYear(),m,25); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-25'}
+let IB={f:'q',sel:new Set(),st:'無',date:''};
+function isoBatch(){ IB={f:'q',sel:new Set(),st:'無',date:prev25()}; isoBatchDraw(); el('dlg').showModal() }
+function ibList(){const r=[]; for(const b of S.blocks) for(const u of b.units){const st=u.iso==='有'?'有':u.iso==='無'?'無':'q'; if(IB.f==='all'||IB.f===st) r.push({u,b,st})} return r}
+function isoBatchDraw(){
+  const d=el('dlg'), L=ibList(), cnt=x=>S.blocks.reduce((a,b)=>a+b.units.filter(u=>(x==='all')||(x==='q'?!u.iso:u.iso===x)).length,0);
+  const chip=(k,n)=>`<button class="tool ${IB.f===k?'on':''}" onclick="IB.f='${k}';isoBatchDraw()">${n} ${cnt(k==='q'?'q':k)}</button>`;
+  d.innerHTML=`<h2>ISO 批量設定</h2>
+   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${chip('q','待確認')}${chip('無','無')}${chip('有','有')}${chip('all','全部')}<span style="flex:1"></span><button onclick="IB.sel=new Set(ibList().map(x=>x.u.key));isoBatchDraw()">全選（目前列出的）</button><button onclick="IB.sel=new Set();isoBatchDraw()">全不選</button></div>
+   <div style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px">${L.length?L.map(({u,b,st})=>`<label class="logli" style="display:flex;gap:8px;align-items:center;padding:6px 10px;cursor:pointer"><input type="checkbox" ${IB.sel.has(u.key)?'checked':''} onchange="this.checked?IB.sel.add('${esc(u.key)}'):IB.sel.delete('${esc(u.key)}');ibCount()"><b style="min-width:130px">${esc(u.eq)}</b><span class="hint" style="min-width:90px">${esc((SECN[b.sec]||'')+' '+(b.name||'未分配'))}</span><span class="hint">${st==='有'?'ISO ✓':st==='無'?'ISO ✗ '+(u.isoDue?md(u.isoDue)+' 交':'未定'):'ISO ？待確認'}</span></label>`).join(''):'<div class="hint" style="padding:12px">這個分類沒有機台</div>'}</div>
+   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px"><b>把勾選的設為</b>
+    <label><input type="radio" name="ib_s" value="有" ${IB.st==='有'?'checked':''} onchange="IB.st='有';isoBatchDraw()"> ✓ 有</label><label><input type="radio" name="ib_s" value="無" ${IB.st==='無'?'checked':''} onchange="IB.st='無';isoBatchDraw()"> ✗ 無</label><label><input type="radio" name="ib_s" value="" ${IB.st===''?'checked':''} onchange="IB.st='';isoBatchDraw()"> ？待確認</label>
+    ${IB.st==='無'?`<span>預計交付日 <input type="date" id="ib_d" value="${esc(IB.date)}" onchange="IB.date=this.value"></span><button onclick="IB.date=prev25();isoBatchDraw()">上個25號</button><button onclick="IB.date=nextIso25();isoBatchDraw()">下個25號</button>`:''}</div>
+   <div class="foot"><span id="ib_n" class="hint" style="flex:1"></span><button onclick="el('dlg').close()">取消</button><button class="pri" id="ib_ok">套用</button></div>`;
+  ibCount();
+  el('ib_ok').onclick=async()=>{ if(!IB.sel.size){toast('請先勾選機台');return} if(IB.st==='無'&&!IB.date){toast('請選預計交付日');return}
+    const keys=[...IB.sel]; el('dlg').close(); await api({op:'setIsoBatch',keys,joined:IB.st,date:IB.st==='無'?IB.date:''}); toast('已更新 '+keys.length+' 台的 ISO 狀態（可按「恢復上一動」還原）') }
+}
+function ibCount(){const n=el('ib_n'); if(n) n.textContent='已勾選 '+IB.sel.size+' 台'}
 function isoDlg(key){
   const [u]=findUnit(key); const d=el('dlg');
   d.innerHTML=`<h2>${esc(u.eq)} ISO 圖</h2><div class="grid" style="grid-template-columns:100px 1fr">
