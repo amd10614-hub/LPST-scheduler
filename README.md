@@ -1,4 +1,4 @@
-# Layout 排程助手
+# SchedHelper排程助手
 
 Layout 工作分配與排程小工具。單一 Windows exe，雙擊後在本機開啟瀏覽器介面。
 

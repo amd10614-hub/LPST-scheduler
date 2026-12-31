@@ -796,6 +796,13 @@ func apply(o op) error {
 		if o.Unit == nil || o.Unit.Eq == "" {
 			return fmt.Errorf("請輸入機台EQ")
 		}
+		nr := proj.Removed[:0]
+		for _, x := range proj.Removed {
+			if x != o.Unit.Eq {
+				nr = append(nr, x)
+			}
+		}
+		proj.Removed = nr
 		n := o.Unit
 		key := n.Eq + "|" + n.Micap
 		for i := 2; proj.Units[key] != nil; i++ {
@@ -824,6 +831,17 @@ func apply(o op) error {
 			b.Joined = o.Joined
 		}
 	case "remove":
+		if u := proj.Units[o.Key]; u != nil && u.Eq != "" {
+			found := false
+			for _, x := range proj.Removed {
+				if x == u.Eq {
+					found = true
+				}
+			}
+			if !found {
+				proj.Removed = append(proj.Removed, u.Eq)
+			}
+		}
 		proj.removeFromBlocks(o.Key)
 		delete(proj.Units, o.Key)
 	case "autosort":

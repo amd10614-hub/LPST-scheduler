@@ -236,6 +236,10 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 		return m
 	}
 	res := &ctlResult{}
+	removedEq := map[string]bool{}
+	for _, x := range proj.Removed {
+		removedEq[x] = true
+	}
 	stc := map[int]bool{}
 	for ri := 4; ri < len(all); ri++ { // 裝機工作表：機台碼有刪除線的
 		if e := get(all[ri], cEQ); e != "" && e != "EQ ID" && isStruck(f, ctlSheet, cEQ, ri+1, stc) {
@@ -293,7 +297,7 @@ func (p *Project) importCtl(path, cutoff string) (*ctlResult, error) {
 		if eq == "" || eq == "EQ ID" {
 			continue
 		}
-		if struck[eq] {
+		if struck[eq] || removedEq[eq] {
 			continue
 		}
 		if isDollEq(eq) {

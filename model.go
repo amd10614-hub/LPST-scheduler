@@ -142,6 +142,7 @@ type Project struct {
 	PwdSalt   string           `json:"pwdSalt"`
 	PwdHash   string           `json:"pwdHash"`
 	UpdatedBy string           `json:"updatedBy"`
+	Removed   []string         `json:"removed"` // 手動刪除的機台EQ，匯入管控表時不再自動加回來
 }
 
 const dfmt = "2006-01-02"
