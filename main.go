@@ -727,6 +727,20 @@ func apply(o op) error {
 		if n := len(proj.Notices); n > 200 {
 			proj.Notices = proj.Notices[n-200:]
 		}
+	case "editLog", "delLog": // 修改／刪除備註紀錄
+		u := proj.Units[o.Key]
+		if u == nil || o.Index < 0 || o.Index >= len(u.Logs) {
+			return fmt.Errorf("找不到這筆備註")
+		}
+		if o.Op == "delLog" {
+			u.Logs = append(u.Logs[:o.Index], u.Logs[o.Index+1:]...)
+		} else {
+			t := strings.TrimSpace(o.Text)
+			if t == "" {
+				return fmt.Errorf("備註不可空白（要刪除請按刪除）")
+			}
+			u.Logs[o.Index].Text = t
+		}
 	case "doneNotice": // 編輯者處理完（或清除）通知
 		for i := range proj.Notices {
 			if proj.Notices[i].ID == o.ID || o.ID == "*" {

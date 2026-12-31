@@ -599,10 +599,18 @@ function askReason(u,from,to){
   el('rs_ok').onclick=()=>{const r=el('rs').value.trim(); if(!r){toast('請填寫更改順序的原因');return} d.close(); api({op:'reorder',key:u.key,index:to,reason:r})};
 }
 function showLogs(key){
-  const [u]=findUnit(key); const d=el('dlg');
-  d.innerHTML=`<h2>${esc(u.eq)} 備註紀錄</h2>`+(u.logs||[]).map(l=>`<div class="logli">${esc(l.text)}<small>${esc(l.at)}</small></div>`).join('')+`<div class="foot"><button class="pri" onclick="el('dlg').close()">關閉</button></div>`;
+  let u=findUnit(key)[0]; if(!u) u=(S.delivered||[]).find(x=>x.key===key); if(!u) return; const d=el('dlg');
+  const lg=u.logs||[];
+  d.innerHTML=`<h2>${esc(u.eq)} 備註紀錄</h2>`+(lg.length?lg.map((l,i)=>`<div class="logli"><div id="lt${i}">${esc(l.text)}</div><small>${esc(l.at)}${editMode?` ｜ <a href="#" onclick="editLog('${esc(key)}',${i});return false">修改</a> ｜ <a href="#" style="color:#C0392B" onclick="delLog('${esc(key)}',${i});return false">刪除</a>`:''}</small></div>`).join(''):'<div class="hint">（沒有備註紀錄）</div>')+`<div class="foot"><button class="pri" onclick="el('dlg').close()">關閉</button></div>`;
   d.showModal();
 }
+async function editLog(key,i){
+  const u=findUnit(key)[0]||(S.delivered||[]).find(x=>x.key===key); const box=el('lt'+i); if(!box) return;
+  box.innerHTML=`<textarea id="lte" rows="3" style="width:100%;box-sizing:border-box;font-size:14px">${esc(u.logs[i].text)}</textarea><div style="margin-top:4px"><button class="pri" id="lts">儲存</button> <button id="ltc">取消</button></div>`;
+  el('lte').focus(); el('ltc').onclick=()=>showLogs(key);
+  el('lts').onclick=async()=>{const t=el('lte').value.trim(); if(!t){toast('備註不可空白（要刪除請按刪除）');return} await api({op:'editLog',key,index:i,text:t}); showLogs(key)}
+}
+async function delLog(key,i){ if(!confirm('刪除這筆備註紀錄？')) return; await api({op:'delLog',key,index:i}); const u=findUnit(key)[0]||(S.delivered||[]).find(x=>x.key===key); if(u&&(u.logs||[]).length) showLogs(key); else el('dlg').close() }
 
 let subQ='';
 const subList=()=>{const o=[]; S.blocks.forEach(b=>b.units.forEach(u=>{if(u.verify)o.push({...u,person:b.name,sec:b.sec})})); o.sort((a,b)=>(b.deliveredDate||'').localeCompare(a.deliveredDate||'')); return o};
