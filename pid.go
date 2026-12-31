@@ -311,6 +311,9 @@ type PidStatus struct {
 	Vendor string  `json:"vendor"`
 	Phk    string  `json:"phk"`
 	Person string  `json:"person"`
+	PBG    string  `json:"pbg"`
+	PSG    string  `json:"psg"`
+	Gas    string  `json:"gas"`
 	Kind   string  `json:"kind"`
 	Done   bool    `json:"done"` // P&ID 都完成了（單線圖 V／NA，或這台所有工作手動完成）
 }
@@ -407,14 +410,15 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 				}
 			}
 		}
-		pn := []string{}
+		pb, ps := "", ""
 		for _, t := range byEq[r.Eq] {
-			if t.Person != "" {
-				pn = append(pn, t.Person+"（"+t.BS+"）")
+			if t.BS == "BG" {
+				pb = t.Person
+			} else {
+				ps = t.Person
 			}
 		}
-		sort.Strings(pn)
-		st = append(st, PidStatus{Person: strings.Join(pn, " "), Eq: r.Eq, Micap: r.Micap, Loc: r.Loc, Sec: r.Sec, BG: r.BG, SG: r.SG, MoveIn: r.MoveIn, Single: r.Single, Cad0: r.Cad0, Cad1: r.Cad1, Done: d})
+		st = append(st, PidStatus{PBG: pb, PSG: ps, Eq: r.Eq, Micap: r.Micap, Loc: r.Loc, Sec: r.Sec, BG: r.BG, SG: r.SG, MoveIn: r.MoveIn, Single: r.Single, Cad0: r.Cad0, Cad1: r.Cad1, Done: d})
 	}
 	v2from := p.Config.PidV2From
 	if v2from == "" {
@@ -447,7 +451,7 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 			st[i].SG = v
 		}
 		if d := p.PidDisp[st[i].Eq]; d != nil {
-			st[i].St, st[i].Vendor, st[i].Phk, st[i].Kind = d.St, d.Vendor, d.Phk, d.Kind
+			st[i].St, st[i].Vendor, st[i].Phk, st[i].Kind, st[i].Gas = d.St, d.Vendor, d.Phk, d.Kind, d.Gas
 			if st[i].Sec == "" {
 				st[i].Sec = d.Sec
 			}
