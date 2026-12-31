@@ -455,9 +455,20 @@ function rszStart(ev){ev.preventDefault(); const r=el('rsz'); r.classList.add('o
   document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up)}
 let drawerOpen=localStorage.getItem('pin')!=='0', editMode=false, markTool=null, showMarks=false;
 function toggleMarks(){showMarks=!showMarks; if(!showMarks&&markTool&&markTool!=='lock') markTool=null; render()}
+const PMARKS=[['p:clear','清除完成','#FFFFFF'],['p:layout','排點完成','#E6F5F1'],['p:draw','單線圖完成','#E6F5F1'],['p:v0r','V0改圖','#FFF8C9'],['p:v1','改圖轉V1','#DDF3DF'],['p:v2','轉V2','#FFD6A5']];
+function pidToolBar(){ return editMode?`<button class="tool ${markTool==='p:del'?'on':''}" style="background:#fff;color:#C0392B" onclick="markTool='p:del';render()" title="點字卡＝刪除這台機台（切給別家、不是我們做的）。刪除後重新匯入也不會加回來；右鍵取消選擇">🗑 刪除機台</button>
+    <button class="tool ${showMarks?'on':''}" style="background:#fff" onclick="toggleMarks()" title="展開／收起：點字卡就改狀態">狀態變更 ${showMarks?'▴':'▾'}</button>${showMarks?`<span class="mk">`+PMARKS.map(([k,n,c])=>`<button class="tool ${markTool===k?'on':''}" style="background:${c}" onclick="markTool='${k}';render()">${n}</button>`).join('')+`</span>`:''}`:'' }
+function pidRemoved(){ const r=(S.pid&&S.pid.removed)||[]; return editMode&&r.length?`<div class="hint" style="margin:8px 0">已刪除（切給別家）：${r.map(x=>`${esc(x)} <a href="#" onclick="api({op:'pidRestore',name:'${esc(x)}'});return false">還原</a>`).join('　')}</div>`:'' }
 const MARKS=[['none','清除狀態','#FFFFFF'],['self','自主驗證','#DDEBF7'],['gt','總套驗證中','#FCD5B4'],['retreat','退圖','#E4D7F5'],['yellow','主辦催圖','#FFF2CC'],['old','舊機台','#C6EFCE'],['fsr','FSR','#F8BBD0'],['grey','職等考機台','#D9D9D9']];
 document.addEventListener('click',e=>{
   if(!editMode||!markTool) return; const c=e.target.closest('.card'); if(!c||e.target.closest('button,.badge,.isob,a')) return;
+  if(markTool.startsWith('p:')){ const k=c.dataset.key, eq=k.split('|')[0], m=markTool.slice(2);
+    if(m==='del'){ if(confirm('刪除機台 '+eq+'？\n（切給別家、不是我們做的；BG／SG 一起刪除，重新匯入也不會加回來；刪錯可按「還原」或「恢復上一動」）')) api({op:'pidRemove',key:k}) }
+    else if(m==='clear'){ (async()=>{await api({op:'pidStep',key:k,type:'layout',text:'off'}); await api({op:'pidStep',key:k,type:'draw',text:'off'})})() }
+    else if(m==='layout') api({op:'pidStep',key:k,type:'layout',text:'on'});
+    else if(m==='draw') api({op:'pidStep',key:k,type:'draw',text:'on'});
+    else api({op:'pidJob',key:k,type:m});
+    return }
   if(markTool==='del'){const [u]=findUnit(c.dataset.key); if(u&&confirm('刪除機台 '+u.eq+'？\n（刪除後匯入管控表也不會再自動加回來；刪錯可按「恢復上一動」）')) api({op:'remove',key:c.dataset.key})} else if(markTool==='lock') api({op:'lock',key:c.dataset.key,joined:'toggle'}); else if(markTool==='lockstatus') api({op:'lockStatus',key:c.dataset.key}); else api({op:'setMark',key:c.dataset.key,joined:markTool});
 });
 document.addEventListener('contextmenu',e=>{
@@ -758,8 +769,9 @@ function pidColHtml(name,tasks,pool,kind){
 function renderPid(){
   const P=S.pid; const keep=document.activeElement&&document.activeElement.id==='pq';
   const sw=`<button class="tool ${pidV==='cols'?'on':''}" style="background:#fff" onclick="pidV='cols';render()">人員欄位</button><button class="tool ${pidV==='list'?'on':''}" style="background:#fff" onclick="pidV='list';render()">期限清單（BG／SG 分列）</button>`;
-  if(!keep) el('tools').innerHTML=(editMode?`<button onclick="api({op:'undo'})" ${S.undo?'':'disabled'} title="恢復上一個動作">↶ 恢復上一動</button>`:'')+sw+
+  if(!keep) el('tools').innerHTML=(editMode?`<button onclick="api({op:'undo'})" ${S.undo?'':'disabled'} title="恢復上一個動作">↶ 恢復上一動</button>`:'')+sw+pidToolBar()+
    `<input id="pq" type="search" style="padding:5px 8px;border:1px solid #bbb;border-radius:6px;width:200px" placeholder="篩選：機台碼或 Micap" value="${esc(pidQ)}" oninput="pidQ=this.value;renderPid()">${pidSecBtns()}
+   ${pidRemoved()}
    <span class="sp"></span>${pidV==='cols'?zoomCtl():''}
 `;
   if(pidV==='list'){
@@ -789,7 +801,7 @@ function renderPidStatus(){
    ${[['','全系統'],['BG','BG'],['SG','SG'],['拆機','拆機']].map(([k,n])=>`<button class="tool ${pidSys===k?'on':''}" style="background:#fff" onclick="pidSys='${k}';renderPidStatus()">${n}</button>`).join('')}
    <select style="padding:5px 8px;border:1px solid #bbb;border-radius:6px;background:#fff" onchange="pidWho=this.value;renderPidStatus()"><option value="">全部人員</option>${[...new Set([...(P.people||[]).map(p=>p.name),...P.status.flatMap(r=>[r.bgt,r.sgt]).map(f=>f&&(f.person||f.drawer)).filter(Boolean)])].map(n=>`<option ${pidWho===n?'selected':''}>${esc(n)}</option>`).join('')}<option value="__none" ${pidWho==='__none'?'selected':''}>（未指定）</option></select>
    <span class="hint">${S.mode}｜所有機台的 P&ID 狀態（V0 草圖→V1 施工圖→V2 竣工圖），依 Move In 由新到舊。拖入「派工進度表」更新；灰底（不用畫）的不列出；黃底＝施工中、無底色＝待繪製 V0、已完工機台＝待轉 V2。</span>`;
-  el('main').innerHTML='<div class="page" style="max-width:none"><table class="t pst" id="pstab">'+pidStRows()+'</table></div>';
+  el('main').innerHTML='<div class="page" style="max-width:none">'+pidRemoved()+'<table class="t pst" id="pstab">'+pidStRows()+'</table></div>';
 }
 const PIDST={todo:'<b style="color:#C0392B">待繪製 V0 草圖</b>',wip:'<span style="background:#FFF2CC;padding:1px 6px;border-radius:4px">施工中（V0 已畫，可能改 V1）</span>',v2:'待轉 V2 竣工圖',skip:'<span style="color:#888">不用畫（停工／切給別人）</span>'};
 function kdTag(k){return k?`<span class="kd ${k==='需求單'?'q':''}">${esc(k)}</span>`:''}
@@ -800,13 +812,13 @@ const PIDLB={todo:'<b style="color:#C0392B">待繪製V0</b>',drawing:'<b style="
 const dcell=(d,on)=>d&&d!=='V'?`<span style="color:#1E7B34;font-weight:700">${md(d)}</span>`:(on?'<span style="color:#1E7B34;font-weight:700">V</span>':'<span style="color:#bbb">—</span>');
 function pidStRows(){
   const P=S.pid, q=pidQ.trim().toLowerCase();
-  const src=P.status.filter(r=>r.st!=='skip'&&(!q||(r.eq+' '+r.micap).toLowerCase().includes(q))&&(!pidSec||eqZone(r.eq,r).sec===pidSec));
-  const rows=[]; src.forEach(r=>['BG','SG'].forEach(bs=>{const fl=bs==='BG'?r.bgt:r.sgt, pts=(fl&&fl.exists&&fl.cpts)?fl.cpts:(bs==='BG'?r.bg:r.sg), who=(fl&&fl.person)||(fl&&fl.drawer)||''; const anyCad=!!((r.bgt&&r.bgt.exists)||(r.sgt&&r.sgt.exists)); const show=P.hasCad?(fl&&fl.exists?!['NA','已取消'].includes(fl.stat):(!anyCad&&(r.st==='v2'||r.st==='wip'))):(pts>0||who||(r.gas||'').includes(bs)||(!r.gas&&!r.bg&&!r.sg&&bs==='BG')); if(show){const x={...r,bs,pts,who,fl,sys:(fl&&fl.dis)?'拆機':bs}; x.k=pidKey(x); if((!pidSys||x.sys===pidSys)&&(pidSF==='all'||x.k===pidSF)&&(!pidWho||(pidWho==='__none'?!who:who===pidWho))) rows.push(x)}}));
+  const src=P.status.filter(r=>(r.st!=='skip'||(r.bgt&&(r.bgt.exists||r.bgt.task))||(r.sgt&&(r.sgt.exists||r.sgt.task)))&&(!q||(r.eq+' '+r.micap).toLowerCase().includes(q))&&(!pidSec||eqZone(r.eq,r).sec===pidSec));
+  const rows=[]; src.forEach(r=>['BG','SG'].forEach(bs=>{const fl=bs==='BG'?r.bgt:r.sgt, pts=(fl&&fl.exists&&fl.cpts)?fl.cpts:(bs==='BG'?r.bg:r.sg), who=(fl&&fl.person)||(fl&&fl.drawer)||''; const anyCad=!!((r.bgt&&r.bgt.exists)||(r.sgt&&r.sgt.exists)); const show=(fl&&fl.task)||(P.hasCad?(fl&&fl.exists?!['NA','已取消'].includes(fl.stat):(!anyCad&&(r.st==='v2'||r.st==='wip'))):(pts>0||who||(r.gas||'').includes(bs)||(!r.gas&&!r.bg&&!r.sg&&bs==='BG'))); if(show){const x={...r,bs,pts,who,fl,sys:(fl&&fl.dis)?'拆機':bs}; x.k=pidKey(x); if((!pidSys||x.sys===pidSys)&&(pidSF==='all'||x.k===pidSF)&&(!pidWho||(pidWho==='__none'?!who:who===pidWho))) rows.push(x)}}));
   const v=(x,on)=>x==='V'||on?'<span style="color:#1E7B34;font-weight:700">V</span>':(x==='NA'?'<span class="hint">NA</span>':(x?esc(x):'<span style="color:#bbb">—</span>'));
   const bg={drawing:'#FFF1E0',hold:'#F0F0F0',todo:'#FDECEA',wip:'#FFF8DC',v0:'#E6F5EA',v1:'#E6F5EA',v2w:'#E8F1FB',v2d:'#E6F5EA',job:'#FFEFD5'};
   const ptsC=r=>editMode?`<input type="number" min="0" step="0.5" value="${r.pts||''}" style="width:52px" placeholder="0" onchange="api({op:'pidPts',key:'${esc(r.eq)}',name:'${r.bs}',text:this.value})" title="管控表有就自動帶入；沒有就在這裡手改">`:fmt(r.pts);
   const btn=(r,t,n)=>`<button style="padding:2px 8px;font-size:12px;${r.fl&&r.fl.job===t?'background:#B4410A;color:#fff':''}" onclick="api({op:'pidJob',key:'${esc(r.eq)}|${r.bs}',type:'${t}'})" title="字卡回到排程最上面，按完成後回來打勾">${n}</button>`;
-  const stC=r=>(r.k==='job'?`<b style="color:#B4410A">${JL[r.fl.job]}中</b>`:PIDLB[r.k])+(editMode?' '+btn(r,'v0r','V0改圖')+' '+btn(r,'v1','改圖轉V1')+' '+btn(r,'v2','轉V2'):'');
+  const stC=r=>(r.k==='job'?`<b style="color:#B4410A">${JL[r.fl.job]}中</b>`:PIDLB[r.k])+(editMode?' '+btn(r,'v0r','V0改圖')+' '+btn(r,'v1','改圖轉V1')+' '+btn(r,'v2','轉V2')+` <button style="padding:2px 6px;font-size:12px;color:#C0392B" onclick="if(confirm('刪除機台 ${esc(r.eq)}？（切給別家，BG／SG 一起刪除，重新匯入也不會加回來）'))api({op:'pidRemove',key:'${esc(r.eq)}'})" title="切給別家、不是我們做的">🗑</button>`:'');
   return '<tr><th>機台EQ</th><th>類別</th><th>Micap</th><th>區域</th><th>樓層</th><th>BG/SG</th><th>點數</th><th>Pre HK</th><th>Move In</th><th>排點</th><th>V0草圖</th><th>V1施工圖</th><th>V2竣工圖</th><th>繪製者</th><th>狀態</th><th>備註</th></tr>'+
    (rows.slice(0,1000).map(r=>{const f=r.fl||{}; return `<tr style="background:${bg[r.k]||'#fff'}"><td>${esc(r.eq)}</td><td>${kdTag(r.kind)}</td><td>${esc(r.micap)}</td><td>${esc(eqZone(r.eq,r).area||(r.sec==='A12'?'A1A2':r.sec==='A3'?'A3':''))}</td><td>${esc(eqZone(r.eq,r).fl||floorOf(r.loc))}</td><td><span class="pbs ${r.bs}">${r.bs}</span></td><td>${f.dis?'拆機':(f.ptsTxt&&!r.pts?esc(f.ptsTxt):ptsC(r))}</td><td>${esc((r.phk||'').slice(2))}</td><td>${esc((r.moveIn||'').slice(2))}</td><td>${dcell(f.ld,f.layout)}</td><td>${f.dd?dcell(f.dd,true):v(r.single,f.v0)}</td><td>${v(r.cad0,f.v1)}</td><td>${v(r.cad1,f.v2)}</td><td>${editMode?`<select style="padding:2px 4px;font-size:12px" onchange="api({op:'pidDrawer',key:'${esc(r.eq)}|${r.bs}',name:this.value})"><option value="">—</option>${[...new Set([...S.pid.people.filter(p=>!p.kind||p.kind===r.sys).map(p=>p.name),...(r.who?[r.who]:[])])].map(n=>`<option ${n===r.who?'selected':''}>${esc(n)}</option>`).join('')}</select>`:esc(r.who||'')}</td><td>${stC(r)}</td><td title="${esc((f.note||'').replace(/\n/g,' '))}" style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc((f.note||'').replace(/\n/g,' '))}</td></tr>`}).join('')||'<tr><td colspan="16" class="hint">沒有資料（請先拖入派工進度表）</td></tr>')+(rows.length>1000?`<tr><td colspan="16" class="hint">只顯示前 1000 筆，請用篩選縮小範圍</td></tr>`:'');
 }

@@ -298,7 +298,25 @@ func (p *Project) pidEnsure(eq, bs string) *PidTask {
 
 // 匯入管控表／派工進度表後：同步 P&ID 工作。
 // 有派工進度表：只有「待繪製 V0」（無底色）的機台要排；沒有就用管控表（單線圖還沒完成、Move In 在 30 天前以內）
+func (p *Project) pidIsRemoved(eq string) bool {
+	for _, x := range p.PidRemoved {
+		if x == eq {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *Project) pidSync(now time.Time) {
+	p.pidSync0(now)
+	for k, t := range p.Pid { // 刪除的機台不再出現
+		if p.pidIsRemoved(t.Eq) {
+			delete(p.Pid, k)
+		}
+	}
+}
+
+func (p *Project) pidSync0(now time.Time) {
 	if p.Pid == nil {
 		p.Pid = map[string]*PidTask{}
 	}
@@ -448,6 +466,7 @@ type PidPerson struct {
 }
 
 type PidFlag struct {
+	Task   bool    `json:"task"` // 排程裡有這筆工作
 	Person string  `json:"person"`
 	Layout bool    `json:"layout"`
 	V0     bool    `json:"v0"`
@@ -636,7 +655,10 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 	{ // 管控表裡有、但派工表是「待轉 V2」且太早的，也不顯示
 		keepSt := st[:0]
 		for _, x := range st {
-			if d := p.PidDisp[x.Eq]; d != nil && d.St == "v2" && d.MoveIn < v2from {
+			if p.pidIsRemoved(x.Eq) {
+				continue
+			}
+			if d := p.PidDisp[x.Eq]; d != nil && d.St == "v2" && d.MoveIn < v2from && p.Pid[x.Eq+"|BG"] == nil && p.Pid[x.Eq+"|SG"] == nil {
 				continue
 			}
 			keepSt = append(keepSt, x)
@@ -649,6 +671,7 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 			f := &PidFlag{V0: v0, V1: v1, V2: v2, Job: job, Layout: v0}
 			if t := p.Pid[st[i].Eq+"|"+bs]; t != nil {
 				f.Person, f.Layout = t.Person, t.LayoutOK || t.Single == "V" || v0
+				f.Task = true
 			}
 			if c := p.PidCad[st[i].Eq+"|"+bs]; c != nil {
 				f.Exists, f.Stat, f.Note, f.Drawer, f.Dis, f.PtsTxt, f.CPts, f.LD, f.DD = true, c.Status, c.Note, c.Drawer, c.Dis, c.PtsTxt, c.Pts, c.Layout, c.Draw
@@ -690,7 +713,7 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 		return st[i].Eq < st[j].Eq
 	})
 	bands := p.Config.pidBands()
-	return map[string]interface{}{"people": people, "pool": pool, "list": list, "status": st, "hasCad": len(p.PidCad) > 0, "urgent": urgent, "bands": bands, "per": per}
+	return map[string]interface{}{"people": people, "pool": pool, "list": list, "status": st, "hasCad": len(p.PidCad) > 0, "urgent": urgent, "bands": bands, "per": per, "removed": append([]string{}, p.PidRemoved...)}
 }
 
 func pidOp(o op) error {
@@ -769,6 +792,28 @@ func pidOp(o op) error {
 		} else {
 			delete(proj.PidStop, o.Name)
 		}
+	case "pidRemove": // Key＝機台碼（或 機台碼|BG）：切給別家，整台從 P&ID 刪除
+		eq, _, _ := strings.Cut(o.Key, "|")
+		if eq == "" {
+			return fmt.Errorf("找不到機台")
+		}
+		if !proj.pidIsRemoved(eq) {
+			proj.PidRemoved = append(proj.PidRemoved, eq)
+		}
+		for k, t := range proj.Pid {
+			if t.Eq == eq {
+				delete(proj.Pid, k)
+			}
+		}
+	case "pidRestore": // Name＝機台碼：把刪除的機台加回來
+		n := proj.PidRemoved[:0]
+		for _, x := range proj.PidRemoved {
+			if x != o.Name {
+				n = append(n, x)
+			}
+		}
+		proj.PidRemoved = n
+		proj.pidSync(time.Now())
 	case "pidPts": // 手動改點數：Key＝機台碼、Name＝BG／SG、Text＝點數（空白＝改回管控表的值）
 		if o.Name != "BG" && o.Name != "SG" {
 			return fmt.Errorf("請指定 BG 或 SG")
