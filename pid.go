@@ -198,6 +198,27 @@ func (p *Project) importDispatch(path string) (*dispResult, error) {
 }
 
 // 人員類別 kind（空白＝都可以／BG／SG／拆機）能不能接這筆工作：拆機的工作只給拆機人員，BG／SG 人員不接
+// 這個人能不能畫這筆：類別（BG／SG／拆機）和畫圖範圍（A1A2／A3）都要符合
+func (p *Project) pidPersonOK(name string, t *PidTask) bool {
+	if !pidKindOK(p.PidKind[name], t) {
+		return false
+	}
+	if sc := p.PidScope[name]; sc != "" && !t.Dis && pidZoneSec(t.Eq, t.Sec) != sc {
+		return false
+	}
+	return true
+}
+
+func (p *Project) pidScopeTxt(name string) string {
+	switch p.PidScope[name] {
+	case "A12":
+		return "（A1A2）"
+	case "A3":
+		return "（A3／A3M2）"
+	}
+	return ""
+}
+
 func pidKindOK(kind string, t *PidTask) bool {
 	if kind == "" {
 		return true
@@ -479,6 +500,7 @@ type PidTaskView struct {
 }
 
 type PidPerson struct {
+	Scope string        `json:"scope"`
 	Name  string        `json:"name"`
 	Stop  bool          `json:"stop"`
 	Kind  string        `json:"kind"`
@@ -584,7 +606,7 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 	idx := map[string]int{}
 	for _, n := range p.PidPeople {
 		idx[n] = len(people)
-		people = append(people, PidPerson{Name: n, Stop: p.PidStop[n], Kind: p.PidKind[n], Tasks: []PidTaskView{}})
+		people = append(people, PidPerson{Name: n, Scope: p.PidScope[n], Stop: p.PidStop[n], Kind: p.PidKind[n], Tasks: []PidTaskView{}})
 	}
 	cur := map[string]time.Time{}
 	pool := []PidTaskView{}
@@ -758,7 +780,8 @@ func pidOp(o op) error {
 			if !ok {
 				return fmt.Errorf("找不到這個人")
 			}
-			if k := proj.PidKind[o.Name]; !pidKindOK(k, t) {
+			if !proj.pidPersonOK(o.Name, t) {
+				k := proj.PidKind[o.Name] + proj.pidScopeTxt(o.Name)
 				w := t.BS
 				if t.Dis {
 					w = "拆機"
@@ -779,8 +802,8 @@ func pidOp(o op) error {
 		}
 		if t := proj.Pid[o.Key]; t != nil && !t.done() {
 			if o.Name != "" {
-				if k := proj.PidKind[o.Name]; !pidKindOK(k, t) {
-					return fmt.Errorf("%s 是 %s 人員，不能分配這筆工作", o.Name, k)
+				if !proj.pidPersonOK(o.Name, t) {
+					return fmt.Errorf("%s 的類別或畫圖範圍不符，不能分配這筆工作", o.Name)
 				}
 			}
 			t.Person = o.Name
@@ -928,7 +951,24 @@ func pidOp(o op) error {
 		}
 		proj.PidKind[o.Name] = o.Type
 		for _, t := range proj.Pid {
-			if t.Person == o.Name && !pidKindOK(o.Type, t) {
+			if t.Person == o.Name && !proj.pidPersonOK(o.Name, t) {
+				t.Person = ""
+			}
+		}
+	case "pidSetScope": // Name＝人員、Type＝A12／A3／空白（全部）；已分配但超出範圍的工作回到未分配
+		if o.Type != "" && o.Type != "A12" && o.Type != "A3" {
+			return fmt.Errorf("範圍只能是 A1A2、A3 或 全部")
+		}
+		if proj.PidScope == nil {
+			proj.PidScope = map[string]string{}
+		}
+		if o.Type == "" {
+			delete(proj.PidScope, o.Name)
+		} else {
+			proj.PidScope[o.Name] = o.Type
+		}
+		for _, t := range proj.Pid {
+			if t.Person == o.Name && !t.Locked && !proj.pidPersonOK(o.Name, t) {
 				t.Person = ""
 			}
 		}
@@ -941,6 +981,7 @@ func pidOp(o op) error {
 		}
 		proj.PidPeople = np
 		delete(proj.PidKind, o.Name)
+		delete(proj.PidScope, o.Name)
 		for _, t := range proj.Pid {
 			if t.Person == o.Name {
 				t.Person = ""
@@ -990,7 +1031,7 @@ func pidOp(o op) error {
 			}
 			best := ""
 			for _, n := range proj.PidPeople {
-				if proj.PidStop[n] || !pidKindOK(proj.PidKind[n], t) {
+				if proj.PidStop[n] || !proj.pidPersonOK(n, t) {
 					continue
 				}
 				if best == "" || cur[n].Before(cur[best]) {

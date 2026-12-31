@@ -152,6 +152,7 @@ type Project struct {
 	PidPts     map[string]float64  `json:"pidPts"`     // 手動指定的點數（key＝EQ|BG／SG）
 	PidDrawer  map[string]string   `json:"pidDrawer"`  // 狀態頁手選的繪製者：機台碼|BG／SG → 人名
 	PidRemoved []string            `json:"pidRemoved"` // P&ID 刪除的機台（切給別家）：重新匯入也不會加回來
+	PidScope   map[string]string   `json:"pidScope"` // P&ID 人員畫圖的範圍：A12／A3（空白＝全部區域）
 	PidStop    map[string]bool     `json:"pidStop"`    // P&ID 停止排程的人員
 	PidTopSeq  int                 `json:"pidTopSeq"`
 	PidCad     map[string]*PidCad  `json:"pidCad"`    // CAD 管控表（單線、V0、V1）匯入的每列資料
