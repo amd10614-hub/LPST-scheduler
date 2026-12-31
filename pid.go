@@ -18,19 +18,21 @@ type PidBand struct {
 }
 
 type PidTask struct {
-	Key    string  `json:"key"`
-	Eq     string  `json:"eq"`
-	Micap  string  `json:"micap"`
-	BS     string  `json:"bs"`
-	Loc    string  `json:"loc"`
-	Sec    string  `json:"sec"`
-	Pts    float64 `json:"pts"`
-	MoveIn string  `json:"moveIn"`
-	Person string  `json:"person"`
-	Manual bool    `json:"manual"` // 手動標記完成
-	Single string  `json:"single"`
-	Cad0   string  `json:"cad0"`
-	Cad1   string  `json:"cad1"`
+	Key      string  `json:"key"`
+	Eq       string  `json:"eq"`
+	Micap    string  `json:"micap"`
+	BS       string  `json:"bs"`
+	Loc      string  `json:"loc"`
+	Sec      string  `json:"sec"`
+	Pts      float64 `json:"pts"`
+	MoveIn   string  `json:"moveIn"`
+	Person   string  `json:"person"`
+	Manual   bool    `json:"manual"`   // 舊版手動完成（相容）
+	LayoutOK bool    `json:"layoutOk"` // 排點完成
+	DrawOK   bool    `json:"drawOk"`   // 單線圖（V0 草圖）完成
+	Single   string  `json:"single"`
+	Cad0     string  `json:"cad0"`
+	Cad1     string  `json:"cad1"`
 }
 
 // 派工進度表：每台機台的 P&ID 狀態
@@ -200,7 +202,7 @@ func (c *Config) pidLead(pts float64) int {
 	return 1
 }
 
-func (t *PidTask) done() bool { return t.Manual || t.Single == "V" }
+func (t *PidTask) done() bool { return t.Manual || t.Single == "V" || (t.LayoutOK && t.DrawOK) }
 
 // 匯入管控表／派工進度表後：同步 P&ID 工作。
 // 有派工進度表：只有「待繪製 V0」（無底色）的機台要排；沒有就用管控表（單線圖還沒完成、Move In 在 30 天前以內）
@@ -296,26 +298,35 @@ type PidPerson struct {
 	Tasks []PidTaskView `json:"tasks"`
 }
 
+type PidFlag struct {
+	Person string `json:"person"`
+	Layout bool   `json:"layout"`
+	Draw   bool   `json:"draw"`
+	Done   bool   `json:"done"`
+}
+
 type PidStatus struct {
-	Eq     string  `json:"eq"`
-	Micap  string  `json:"micap"`
-	Loc    string  `json:"loc"`
-	Sec    string  `json:"sec"`
-	BG     float64 `json:"bg"`
-	SG     float64 `json:"sg"`
-	MoveIn string  `json:"moveIn"`
-	Single string  `json:"single"`
-	Cad0   string  `json:"cad0"`
-	Cad1   string  `json:"cad1"`
-	St     string  `json:"st"` // 派工進度表狀態：skip／wip／todo／v2（空＝沒在派工表）
-	Vendor string  `json:"vendor"`
-	Phk    string  `json:"phk"`
-	Person string  `json:"person"`
-	PBG    string  `json:"pbg"`
-	PSG    string  `json:"psg"`
-	Gas    string  `json:"gas"`
-	Kind   string  `json:"kind"`
-	Done   bool    `json:"done"` // P&ID 都完成了（單線圖 V／NA，或這台所有工作手動完成）
+	Eq     string   `json:"eq"`
+	Micap  string   `json:"micap"`
+	Loc    string   `json:"loc"`
+	Sec    string   `json:"sec"`
+	BG     float64  `json:"bg"`
+	SG     float64  `json:"sg"`
+	MoveIn string   `json:"moveIn"`
+	Single string   `json:"single"`
+	Cad0   string   `json:"cad0"`
+	Cad1   string   `json:"cad1"`
+	St     string   `json:"st"` // 派工進度表狀態：skip／wip／todo／v2（空＝沒在派工表）
+	Vendor string   `json:"vendor"`
+	Phk    string   `json:"phk"`
+	Person string   `json:"person"`
+	PBG    string   `json:"pbg"`
+	PSG    string   `json:"psg"`
+	Gas    string   `json:"gas"`
+	Kind   string   `json:"kind"`
+	BGT    *PidFlag `json:"bgt"`
+	SGT    *PidFlag `json:"sgt"`
+	Done   bool     `json:"done"` // P&ID 都完成了（單線圖 V／NA，或這台所有工作手動完成）
 }
 
 func dlKey(s string) string {
@@ -411,14 +422,16 @@ func (p *Project) pidView(now time.Time) map[string]interface{} {
 			}
 		}
 		pb, ps := "", ""
+		var fb, fs *PidFlag
 		for _, t := range byEq[r.Eq] {
+			f := &PidFlag{Person: t.Person, Layout: t.LayoutOK || t.Single == "V", Draw: t.DrawOK || t.Manual || t.Single == "V", Done: t.done()}
 			if t.BS == "BG" {
-				pb = t.Person
+				pb, fb = t.Person, f
 			} else {
-				ps = t.Person
+				ps, fs = t.Person, f
 			}
 		}
-		st = append(st, PidStatus{PBG: pb, PSG: ps, Eq: r.Eq, Micap: r.Micap, Loc: r.Loc, Sec: r.Sec, BG: r.BG, SG: r.SG, MoveIn: r.MoveIn, Single: r.Single, Cad0: r.Cad0, Cad1: r.Cad1, Done: d})
+		st = append(st, PidStatus{BGT: fb, SGT: fs, PBG: pb, PSG: ps, Eq: r.Eq, Micap: r.Micap, Loc: r.Loc, Sec: r.Sec, BG: r.BG, SG: r.SG, MoveIn: r.MoveIn, Single: r.Single, Cad0: r.Cad0, Cad1: r.Cad1, Done: d})
 	}
 	v2from := p.Config.PidV2From
 	if v2from == "" {
@@ -515,6 +528,20 @@ func pidOp(o op) error {
 			proj.PidPts[k] = v
 		}
 		proj.pidSync(time.Now())
+	case "pidStep": // 排點／單線圖完成：Type＝layout／draw，Text＝on／off
+		t := proj.Pid[o.Key]
+		if t == nil {
+			return fmt.Errorf("找不到這筆工作")
+		}
+		on := o.Text != "off"
+		if o.Type == "layout" {
+			t.LayoutOK = on
+		} else {
+			t.DrawOK = on
+		}
+		if !on {
+			t.Manual = false
+		}
 	case "pidDone":
 		t := proj.Pid[o.Key]
 		if t == nil {
