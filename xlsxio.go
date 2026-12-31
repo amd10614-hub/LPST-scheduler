@@ -297,7 +297,7 @@ func (p *Project) blockStats(b *Block) (n int, general, fsr, old float64) {
 		for _, r := range u.Rows {
 			n++
 			switch {
-			case u.IsOld(&p.Config):
+			case u.Retreat || u.IsOld(&p.Config): // 退圖：卡片仍顯示原本點數，但不算進該人員的繪製總點數
 				old += r.Pts
 			case u.IsFSR(&p.Config):
 				fsr += r.Pts
@@ -316,7 +316,7 @@ func num(x float64) string {
 	return fmt.Sprintf("%.1f", x)
 }
 
-const rulesText = "排程規則：「繪製期間」依主辦催繳日（Turn Over＋14 天）由早到晚排，尚無 Turn Over 者依預計繳交日接後；FSR（需求單，粉紅底）與舊機台（淡綠底；舊機台＋FSR 用粉紅底）排在一般機台之後；另有指定順序或日期者依指定；已繳交的機台移出後，其他機台日期不提前。工作天依點數區間表（BG／SG，同機台同日合計後進位），每人自排程起始日起連續排並扣除週末與國定假日；「預計繳交日」＝繪製期間的最後一天。區塊標題點數＝一般＋FSR（FSR 另列），舊機台不計點數。　淡黃底＝主辦催圖；職等考機台＝灰底；自主驗證＝淡藍底；總套驗證中＝淡橘底；淡紫底＝退圖。"
+const rulesText = "排程規則：「繪製期間」依主辦催繳日（Turn Over＋14 天）由早到晚排，尚無 Turn Over 者依預計繳交日接後；FSR（需求單，粉紅底）與舊機台（淡綠底；舊機台＋FSR 用粉紅底）排在一般機台之後；另有指定順序或日期者依指定；已繳交的機台移出後，其他機台日期不提前。工作天依點數區間表（BG／SG，同機台同日合計後進位），每人自排程起始日起連續排並扣除週末與國定假日；「預計繳交日」＝繪製期間的最後一天。區塊標題點數＝一般＋FSR（FSR 另列），舊機台與退圖機台不計點數（卡片仍顯示原本點數）。　淡黃底＝主辦催圖；職等考機台＝灰底；自主驗證＝淡藍底；總套驗證中＝淡橘底；淡紫底＝退圖。"
 
 func noteWithLogs(u *Unit, i int, note string) string {
 	if i != 0 || len(u.Logs) == 0 {

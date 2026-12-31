@@ -454,7 +454,7 @@ function colHtml(b){
       <a href="#" onclick="setJoined('${b.sec}','${esc(b.name)}','${esc(b.joined||'')}');return false">${b.joined?'修改':'設為新人'}</a>
       ${b.home?`<br><span class="chip w">支援中</span> 本區沒有晚交就回 ${SECN[b.home]||b.home}｜<a href="#" onclick="setSupport('${b.sec}','${esc(b.name)}','');return false">取消支援</a>`:`<a href="#" onclick="setSupport('${b.sec}','${esc(b.name)}','${b.sec==='A12'?'A3':'A12'}');return false" title="標成支援：這區沒有晚交時，自動回原本區域並刪掉這區的欄位">設為支援</a>`}
       ${b.limit?`<br><b style="color:#B4410A">第 ${b.month+1} 個月｜單台上限 ${b.limit} 點</b>`:(b.joined?'<br><span class="ok">已滿期，無上限</span>':'')}</div>`}
-    ${isPool?`<div class="sub">${b.n} 筆｜共 ${fmt(b.gen+b.fsr)} 點（一般 ${fmt(b.gen)}＋FSR ${fmt(b.fsr)}）｜舊機台 ${fmt(b.old)} 點不計</div>`:(()=>{const l=[...b.units].reverse().find(u=>(u.hasDelay||u.turn)&&u.end);return `<div class="sub">請款機台預完日：<b>${l?md(l.end):'—'}</b></div>`})()}
+    ${isPool?`<div class="sub">${b.n} 筆｜共 ${fmt(b.gen+b.fsr)} 點（一般 ${fmt(b.gen)}＋FSR ${fmt(b.fsr)}）｜舊機台／退圖 ${fmt(b.old)} 點不計</div>`:(()=>{const l=[...b.units].reverse().find(u=>(u.hasDelay||u.turn)&&u.end);return `<div class="sub">請款機台預完日：<b>${l?md(l.end):'—'}</b></div>`})()}
     ${cards||'<div class="hint" style="padding:10px">（沒有機台）</div>'}
   </div>`;
 }
@@ -464,7 +464,7 @@ function cardHtml(u,i,b,opts){
   const wip=u.prog==='wip';
   const cls=(u.verify==='self'?'cs':u.verify==='gt'?'cq':u.grey?'cg':u.retreat?'cr':u.yellow?'cy':u.fsr?'cf':(u.old||u.oldColor)?'co':'')+(wip?' wip':'');
   const chips=[u.yellow?'<span class="chip y">主辦催圖</span>':'',u.fsr?'<span class="chip f">FSR</span>':'',u.old?'<span class="chip o">舊機台（不計點）</span>':u.oldColor?'<span class="chip o">舊機台</span>':'',
-    u.retreat?'<span class="chip r">退圖</span>':'',u.grey?'<span class="chip g">職等考機台</span>':'',
+    u.retreat?'<span class="chip r">退圖（不計點）</span>':'',u.grey?'<span class="chip g">職等考機台</span>':'',
     u.verify==='self'?'<span class="chip s">自主驗證</span>':'',u.verify==='gt'?`<span class="chip q2">總套驗證中 ${gtDays(u)}</span>`:'',
     wip?`<span class="chip wp">未完工 配管${pc(u.pipeP)}／測試${pc(u.testP)}</span>`:(u.prog==='done'?'<span class="chip o" style="background:#e6f5f1;border-color:#17806F">完工</span>':''),].join('');
   const vchip=u.verify==='self'?'<span class="chip s">自主驗證</span>':u.verify==='gt'?`<span class="chip q2">總套驗證中 ${gtDays(u)}</span>`:'';
@@ -695,7 +695,7 @@ function renderRules(){
   <li><b>指定日期：</b>可以設「最早開始日」（不會比它早）或「固定期間」（照指定日期排，後面接續）。也可手動覆寫工作天。</li>
   <li><b>交付流程：</b>按「已交付」→ 變成<b>自主驗證</b>（淡藍）；按「檢查中」→ <b>總套驗證中</b>（淡橘），<b>滿 5 天自動移到已完成</b>。過程中都留在原本頁面。移出後同一個人其他機台的日期<b>不會提前</b>。已完成頁只列出 2 個月內，交付日與繳交總套取自備註。按「退圖」會回到排程並變成退圖（紫）。</li>
   <li><b>工程管控表：</b>把「后里美光-工程管控表」拖進視窗（或 更多 → 匯入工程管控表）。排程裡已有的機台不動；其餘（有 BG／SG 點數、Turn Over 晚於指定日期）進「未分配」。主機台配管＋測試都 100% ＝完工，可自動分配或拖給人員；未完工的淡化鎖定，不能拖也不能改。</li>
-  <li><b>點數：</b>區塊點數＝一般＋FSR（FSR 另列）；舊機台的點數不計。</li>
+  <li><b>點數：</b>區塊點數＝一般＋FSR（FSR 另列）；舊機台與退圖機台的點數不計（卡片仍顯示原本點數）。</li>
   <li><b>顏色（依竣工圖說明）：</b>淡藍＝自主驗證、淡橘＝總套驗證中、淡紫＝退圖、淡黃＝主辦催圖、淡綠＝舊機台、粉紅＝FSR、灰＝職等考機台；預計繳交日：亮黃底＝已逾期、紅字＝今天到期、藍字＝本週要交。</li>
   <li><b>新人派工：</b>設有「初繪日」的人，依初繪日起算月數限制單台點數：${c.newbie.map(t=>`未滿 ${t.months} 個月 ${t.max} 點以下`).join('；')}；滿期後不限。拖曳換人或新增機台超過上限時會先提醒（可選擇仍要派）；「自動分配」會直接跳過超過上限的新人。</li>
   <li><b>鎖定：</b>編輯模式按「🔒 鎖定」再點字卡（或人員標題的 🔓／🔒 一次鎖整個人）。鎖定的機台會固定目前的期間與位置，按「自動排序」不會動它，狀態（自主驗證、退圖、主辦催圖…）也一併鎖住不能改，其餘機台在剩下的位置裡排序。再點一次解除。</li>
