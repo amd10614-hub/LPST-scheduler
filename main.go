@@ -379,7 +379,7 @@ func buildState() map[string]interface{} {
 		bv = append(bv, v)
 	}
 	del := proj.doneViews(time.Now())
-	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "mode": mode, "version": myVersion(), "pathLocked": defaultShared != "", "loadErr": loadErr, "newer": newerTag, "locked": true, "requests": proj.Requests, "notices": proj.Notices, "pid": proj.pidView(time.Now())}
+	return map[string]interface{}{"config": proj.Config, "blocks": bv, "delivered": del, "undo": len(undoStack), "updatedAt": proj.UpdatedAt, "updatedBy": proj.UpdatedBy, "dataPath": savePath, "mode": mode, "version": myVersion(), "pathLocked": defaultShared != "", "loadErr": loadErr, "newer": newerTag, "locked": true, "requests": proj.Requests, "notices": proj.Notices, "removed": removedList(), "pid": proj.pidView(time.Now())}
 }
 
 type op struct {
@@ -944,8 +944,37 @@ func apply(o op) error {
 				proj.Removed = append(proj.Removed, u.Eq)
 			}
 		}
+		if u := proj.Units[o.Key]; u != nil && u.Eq != "" {
+			sec := ""
+			if b := proj.blockOf(o.Key); b != nil {
+				sec = b.Sec
+			}
+			if proj.RemovedUnits == nil {
+				proj.RemovedUnits = map[string]RemovedUnit{}
+			}
+			proj.RemovedUnits[u.Eq] = RemovedUnit{Sec: sec, Unit: *u}
+		}
 		proj.removeFromBlocks(o.Key)
 		delete(proj.Units, o.Key)
+	case "restoreRemoved": // Name＝機台EQ：從「已刪除」清單還原，放回原區域的未分配
+		eq := o.Name
+		nr := proj.Removed[:0]
+		for _, x := range proj.Removed {
+			if x != eq {
+				nr = append(nr, x)
+			}
+		}
+		proj.Removed = nr
+		if ru, ok := proj.RemovedUnits[eq]; ok {
+			u := ru.Unit
+			if _, exists := proj.Units[u.Key]; !exists && ru.Sec != "" {
+				cp := u
+				proj.Units[u.Key] = &cp
+				pool := proj.ensureBlock(ru.Sec, "")
+				pool.Order = append(pool.Order, u.Key)
+			}
+			delete(proj.RemovedUnits, eq)
+		}
 	case "autosort":
 		b := proj.findBlock(o.Sec, o.Name)
 		if b != nil {
@@ -1749,3 +1778,13 @@ func removeKey(o []string, k string) []string {
 
 // 職等考的人（名字以「職等考」開頭）：自動分配／預排都不排給他
 func isExamPerson(name string) bool { return strings.HasPrefix(strings.TrimSpace(name), "職等考") }
+
+// 已刪除機台清單（有備份的可以直接還原；沒有備份的還原後要重新匯入管控表或「新增機台」）
+func removedList() []map[string]interface{} {
+	out := []map[string]interface{}{}
+	for _, eq := range proj.Removed {
+		_, ok := proj.RemovedUnits[eq]
+		out = append(out, map[string]interface{}{"eq": eq, "snap": ok})
+	}
+	return out
+}
