@@ -49,7 +49,7 @@ body.em .card{cursor:grab}
 .nav.l{right:auto;left:0}.pg+.pg{padding-left:30px}.pg:first-child{padding-right:30px}
 .isob{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:1px 9px;font-weight:700;cursor:pointer;border:1px solid}
 .isob.v{color:#17806F;border-color:#17806F;background:#e6f5f1}.isob.x{color:#c0220f;border-color:#c0220f;background:#fdeceb}.isob.q{color:#666;border-color:#999;background:#f3f3f3}
-body.em #ladd .edge{display:none}
+#ladd .edge{display:none}
 #ladd .hintp{display:none;position:absolute;right:0;top:50%;transform:translateY(-50%);width:16px;height:48px;border-radius:8px 0 0 8px;background:#B4410A22;color:#B4410A;font-weight:700;font-size:15px;align-items:center;justify-content:center}
 body.em #ladd .hintp{display:flex}
 body.em #ladd.hov .hintp{display:none}
@@ -379,7 +379,7 @@ function render(){
   const people=bl.filter(b=>b.name!=='');
   const _sv=saveScroll();
   el('main').innerHTML=`<div id="lcol">${editMode?reqPanel():''}<div id="lsplit" title="上下拖曳調整高度，雙擊恢復各半" onmousedown="splitStart(event)" ondblclick="setSplit(.5)"></div><div id="psec" class="lsec ${drawerOpen?'':'closed'}">${pool?colHtml(pool):`<div class="col pool" data-id="${tab}|"><h3>未分配</h3></div>`}</div>
-     <div id="ltabs">${editMode?`<div class="ltab n" onclick="toggleNp()" title="點一下展開／收起通知欄">通知</div>`:''}<div class="ltab p" onclick="toggleDrawer()" ondragenter="openDrawer()" title="點一下展開／收起">未分配 ${pool?pool.units.length:0}</div></div></div>`+(editMode?`<div id="rsz" title="拖曳調整寬度，雙擊恢復預設" onmousedown="rszStart(event)" ondblclick="setNpw(340)"></div>`:'')+`<div id="ladd" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)"><div class="edge"></div><div class="hintp" title="滑到這裡新增人員">＋</div><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw"><div class="board">`+people.map(colHtml).join('')+'</div></div>';
+     <div id="ltabs">${editMode?`<div class="ltab n" onclick="toggleNp()" title="點一下展開／收起通知欄">通知</div>`:''}<div class="ltab p" onclick="toggleDrawer()" ondragenter="openDrawer()" title="點一下展開／收起">未分配<span style="text-combine-upright:all;margin-top:4px">${pool?pool.units.length:0}</span></div></div></div>`+(editMode?`<div id="rsz" title="拖曳調整寬度，雙擊恢復預設" onmousedown="rszStart(event)" ondblclick="setNpw(340)"></div>`:'')+`<div id="ladd" onmouseenter="hovIn(this)" onmouseleave="hovOut(this)"><div class="edge"></div><div class="hintp" title="滑到這裡新增人員">＋</div><div class="addc" onclick="addPerson()" title="新增人員"><b>＋</b><span>新增人員</span></div></div><div id="bw"><div class="board">`+people.map(colHtml).join('')+'</div></div>';
   if(editMode) el('main').insertAdjacentHTML('beforeend',FAB(tab));
   layoutL(); applyZoom(); restoreScroll(_sv);
 }
