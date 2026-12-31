@@ -771,7 +771,8 @@ function pidCardHtml(t){
   const late=!t.done&&t.urgent;
   const rows=t.dis?`${t.bs} 拆機（不派給 BG／SG）`:`${t.bs} ${fmt(t.pts)} 點${t.ptsTxt&&!t.dis?'（'+esc(t.ptsTxt)+'）':''}`;
   const chips=[late?'<span class="chip" style="background:#C0392B;color:#fff;border-color:#C0392B">遲交</span>':'',t.job&&t.job!=='v0'?`<span class="chip" style="background:#fff;border-color:#B4410A">${({v0r:'V0改圖',v1:'改圖轉V1',v2:'轉V2'})[t.job]}</span>`:t.done?'<span class="chip o" style="background:#e6f5f1;border-color:#17806F">排點＋單線圖完成</span>':[t.layoutOk?'<span class="chip o" style="background:#e6f5f1;border-color:#17806F">排點完成</span>':'',t.drawOk?'<span class="chip o" style="background:#e6f5f1;border-color:#17806F">單線圖完成</span>':''].join('')].join('');
-  const dl=t.deadline?`期限 ${md(t.deadline)}${t.moveIn?`（前${t.lead}天）`:'（預計繳交日）'}`:'<span class="hint">沒有 Move In 日期</span>';
+  const oldY=t.deadline&&!t.done&&dayDiff(t.deadline,today())>120;
+  const dl=t.deadline?`期限 ${oldY?t.deadline.replace(/-/g,'/'):md(t.deadline)}${t.moveIn?`（前${t.lead}天）`:'（預計繳交日）'}${oldY?' <b style="color:#C0392B" title="期限比今天早超過 4 個月，可能是來源表的 Move In 年份打錯（例如該是明年）。請到管控表修正後重新匯入">⚠ 年份？</b>':''}`:'<span class="hint">沒有 Move In 日期</span>';
   const fl=eqZone(t.eq,t).fl||floorOf(t.loc);
   const jbg=({v0r:'#FFF8C9',v1:'#DDF3DF',v2:'#FFD6A5'})[t.job]||'';
   return `<div class="card" ${jbg?`style="background:${jbg}"`:''} draggable="${editMode&&!t.locked?'true':'false'}" data-key="${esc(t.key)}" ondragstart="dStart(event)" ondragend="dEnd(event)">
